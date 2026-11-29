@@ -3,10 +3,11 @@ import { resolveAssetUrl } from '../api';
 import {
   CloseIcon, CheckIcon, HashIcon, SpeakerIcon, TrashIcon, EditIcon, PlusIcon, ImageIcon, SearchIcon,
   UsersIcon, ShieldCheckIcon, GearIcon, CrownIcon, LinkIcon, UserPlusIcon, AlertIcon, ChevronDownIcon, TicketIcon, MusicIcon,
-  MegaphoneIcon, ForumIcon, ClockIcon, LockIcon,
+  MegaphoneIcon, ForumIcon, ClockIcon, LockIcon, SmileyIcon,
 } from './Icons';
 import { SLOWMODE_OPTIONS } from './channels/util';
 import RoleIcon, { ROLE_ICONS } from './RoleIcon';
+import EmojiPicker from './emoji/EmojiPicker';
 
 const TYPE_ICON = { voice: SpeakerIcon, announcement: MegaphoneIcon, forum: ForumIcon, text: HashIcon };
 const TAG_COLORS = ['#5B8CFF', '#34D399', '#F0B429', '#FB7185', '#A78BFA', '#38BDF8', '#F97316', '#94A3B8'];
@@ -630,15 +631,8 @@ function Roles({ api, server, roles: rawRoles, members, user, onCreateRole, onUp
                   </label>
                 </div>
               </Field>
-              <Field label="Ícone" hint="Aparece do lado do nome, no chat e na lista.">
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  <button type="button" onClick={() => setDraft((d) => ({ ...d, icon: null }))} style={{ ...S.roleIconPick, ...(!draft.icon ? S.roleIconPickOn : {}) }} title="Sem ícone"><CloseIcon size={12} /></button>
-                  {ROLE_ICONS.map(([key, label]) => (
-                    <button key={key} type="button" title={label} onClick={() => setDraft((d) => ({ ...d, icon: key }))} style={{ ...S.roleIconPick, ...(draft.icon === key ? S.roleIconPickOn : {}) }} data-role-icon={key}>
-                      <RoleIcon icon={key} color={draft.color} size={15} />
-                    </button>
-                  ))}
-                </div>
+              <Field label="Ícone" hint="Aparece do lado do nome, no chat e na lista. Pode ser um ícone pronto, um emoji ou uma imagem sua.">
+                <RoleIconPicker api={api} server={server} role={selected} draft={draft} setDraft={setDraft} onError={setError} />
               </Field>
               <label style={{ ...S.permRow, marginBottom: 12, cursor: 'pointer' }} onClick={(e) => { e.preventDefault(); if (!locked) setDraft((d) => ({ ...d, hoist: !d.hoist })); }} data-role-hoist>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -677,6 +671,81 @@ function Roles({ api, server, roles: rawRoles, members, user, onCreateRole, onUp
         <Confirm title={`Excluir o cargo "${selected.name}"?`} text={`${countFor(selected.id)} pessoa(s) perdem esse cargo.`} confirmLabel="Excluir"
           onCancel={() => setConfirm(false)}
           onConfirm={async () => { setConfirm(false); try { await onDeleteRole(selected.id); setSelectedId(roles.find((r) => r.id !== selected.id)?.id || null); } catch (err) { setError(err?.response?.data?.error || 'Não foi possível excluir'); } }} />
+      )}
+    </div>
+  );
+}
+
+// Ícone do cargo: prontos | emoji | imagem enviada
+function RoleIconPicker({ api, server, role, draft, setDraft, onError }) {
+  const kind0 = draft.icon?.startsWith('emoji:') ? 'emoji' : draft.icon?.startsWith('/uploads/') ? 'image' : 'preset';
+  const [tab, setTab] = useState(kind0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const emojiRef = React.useRef(null);
+  const fileRef = React.useRef(null);
+  useEffect(() => { setTab(kind0); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [role?.id]);
+
+  async function upload(file) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { onError('Use PNG, JPG, WEBP ou GIF'); return; }
+    if (file.size > 6 * 1024 * 1024) { onError('Imagem grande demais (máx. 6 MB)'); return; }
+    setUploading(true); onError('');
+    try {
+      const fd = new FormData(); fd.append('icon', file);
+      const { data } = await api.post(`/servers/${server.id}/roles/${role.id}/icon`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setDraft((d) => ({ ...d, icon: data.role.icon }));
+    } catch (err) { onError(err?.response?.data?.error || 'Não deu pra enviar a imagem'); }
+    finally { setUploading(false); }
+  }
+
+  const tabs = [['preset', 'Ícones'], ['emoji', 'Emoji'], ['image', 'Imagem']];
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+        {tabs.map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setTab(k)} data-icon-tab={k}
+            style={{ ...S.btnGhost, padding: '5px 12px', fontSize: 12.5, ...(tab === k ? { borderColor: 'var(--accent)', color: 'var(--text-hi)', background: 'var(--accent-soft)' } : {}) }}>{l}</button>
+        ))}
+        <span style={{ flex: 1 }} />
+        {draft.icon && (
+          <button type="button" onClick={() => setDraft((d) => ({ ...d, icon: null }))} style={{ ...S.btnGhost, padding: '5px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }} data-icon-clear>
+            <RoleIcon icon={draft.icon} color={draft.color} size={13} /> Tirar ícone
+          </button>
+        )}
+      </div>
+
+      {tab === 'preset' && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {ROLE_ICONS.map(([key, label]) => (
+            <button key={key} type="button" title={label} onClick={() => setDraft((d) => ({ ...d, icon: key }))} style={{ ...S.roleIconPick, ...(draft.icon === key ? S.roleIconPickOn : {}) }} data-role-icon={key}>
+              <RoleIcon icon={key} color={draft.color} size={15} />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'emoji' && (
+        <div ref={emojiRef} style={{ display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
+          <button type="button" onClick={() => setEmojiOpen((v) => !v)} style={{ ...S.roleIconPick, width: 52, height: 52, ...(draft.icon?.startsWith('emoji:') ? S.roleIconPickOn : {}) }} data-pick-emoji>
+            {draft.icon?.startsWith('emoji:') ? <RoleIcon icon={draft.icon} size={24} /> : <SmileyIcon size={20} />}
+          </button>
+          <span style={S.hint}>{draft.icon?.startsWith('emoji:') ? 'Clique pra trocar o emoji' : 'Escolha qualquer emoji'}</span>
+          {emojiOpen && <EmojiPicker anchorRef={emojiRef} onPick={(ch) => { setDraft((d) => ({ ...d, icon: `emoji:${ch}` })); setEmojiOpen(false); }} onClose={() => setEmojiOpen(false)} />}
+        </div>
+      )}
+
+      {tab === 'image' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div style={{ ...S.roleIconPick, width: 52, height: 52, ...(draft.icon?.startsWith('/uploads/') ? S.roleIconPickOn : {}) }}>
+            {draft.icon?.startsWith('/uploads/') ? <RoleIcon icon={draft.icon} size={30} /> : <ImageIcon size={20} />}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" style={{ display: 'none' }} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} data-role-icon-file />
+            <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()} style={S.btnGhost}>{uploading ? 'Enviando…' : draft.icon?.startsWith('/uploads/') ? 'Trocar imagem' : 'Enviar imagem'}</button>
+            <div style={{ ...S.hint, marginTop: 5 }}>PNG, JPG, WEBP ou GIF até 6 MB. Fica 64×64, sem cortar — imagem quadrada com fundo transparente fica melhor.</div>
+          </div>
+        </div>
       )}
     </div>
   );

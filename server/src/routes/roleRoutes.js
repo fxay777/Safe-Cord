@@ -4,6 +4,7 @@ const db = require('../db');
 const { requireAuth } = require('../auth');
 const { sanitizePermissions, parsePermissions, requireServerPermission, PERMISSIONS, getEffectivePermissions, topRolePosition } = require('../permissions');
 
+const { upload, saveRoleIcon, removeIfLocalUpload } = require('../uploads');
 const router = express.Router({ mergeParams: true });
 router.use(requireAuth);
 
@@ -32,6 +33,20 @@ router.get('/', requireMembership, (req, res) => {
 
 const ROLE_ICONS = new Set(['shield', 'crown', 'star', 'diamond', 'rocket', 'heart', 'wand', 'game', 'music', 'sparkles', 'bug', 'ticket', 'verified', 'bolt']);
 const HEX = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
+// Ícone do cargo: chave de ícone pronto | "emoji:😀" | imagem enviada ("/uploads/role-icons/…", só pela rota de upload)
+const EMOJI_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\p{Regional_Indicator})+$/u;
+function cleanIcon(icon, current) {
+  if (icon === null || icon === '') return null;
+  if (typeof icon !== 'string') return current ?? null;
+  if (ROLE_ICONS.has(icon)) return icon;
+  if (icon.startsWith('emoji:')) {
+    const e = icon.slice(6);
+    if (e && [...e].length <= 12 && EMOJI_RE.test(e) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(e)) return `emoji:${e}`;
+    return undefined;
+  }
+  if (icon === current) return current; // a imagem já enviada continua
+  return undefined;
+}
 const isOwner = (req) => db.prepare('SELECT owner_id FROM servers WHERE id = ?').get(req.params.serverId)?.owner_id === req.user.id;
 
 // Avisa todo mundo do servidor pra recarregar cargos/membros (lista lateral muda na hora)
@@ -67,7 +82,7 @@ router.post('/', requireServerPermission('gerenciar_cargos'), (req, res) => {
     db.prepare(
       'INSERT INTO roles (id, server_id, name, color, permissions, position, hoist, icon, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)'
     ).run(id, req.params.serverId, name.trim().slice(0, 40), HEX.test(color || '') ? color : '#99AAB5', JSON.stringify(perms),
-      hoist ? 1 : 0, ROLE_ICONS.has(icon) ? icon : null, Date.now());
+      hoist ? 1 : 0, cleanIcon(icon, null) ?? null, Date.now());
   })();
 
   const role = db.prepare('SELECT * FROM roles WHERE id = ?').get(id);
@@ -91,7 +106,9 @@ router.put('/:roleId', requireServerPermission('gerenciar_cargos'), (req, res) =
     if (denied) return res.status(403).json({ error: denied });
   }
   const nextHoist = hoist === undefined ? role.hoist : hoist ? 1 : 0;
-  const nextIcon = icon === undefined ? role.icon : ROLE_ICONS.has(icon) ? icon : null;
+  const nextIcon = icon === undefined ? role.icon : cleanIcon(icon, role.icon);
+  if (nextIcon === undefined) return res.status(400).json({ error: 'Ícone inválido (use um ícone pronto, um emoji ou envie uma imagem)' });
+  if (role.icon && role.icon !== nextIcon && role.icon.startsWith('/uploads/role-icons/')) removeIfLocalUpload(role.icon);
 
   db.prepare('UPDATE roles SET name = ?, color = ?, permissions = ?, hoist = ?, icon = ? WHERE id = ?')
     .run(nextName, nextColor, JSON.stringify(nextPermissions), nextHoist, nextIcon, role.id);
@@ -99,6 +116,22 @@ router.put('/:roleId', requireServerPermission('gerenciar_cargos'), (req, res) =
   const updated = db.prepare('SELECT * FROM roles WHERE id = ?').get(role.id);
   broadcastRoles(req);
   res.json({ role: serializeRole(updated) });
+});
+
+// Envia uma imagem como ícone do cargo (PNG/JPG/WEBP/GIF até 6 MB → 64×64 WEBP)
+router.post('/:roleId/icon', requireServerPermission('gerenciar_cargos'), (req, res, next) => {
+  upload.single('icon')(req, res, (err) => (err ? res.status(400).json({ error: err.message || 'Falha no upload' }) : next()));
+}, async (req, res) => {
+  const role = db.prepare('SELECT * FROM roles WHERE id = ? AND server_id = ?').get(req.params.roleId, req.params.serverId);
+  if (!role) return res.status(404).json({ error: 'Cargo não encontrado' });
+  if (aboveMe(req, role)) return res.status(403).json({ error: 'Esse cargo está acima ou no mesmo nível do seu' });
+  if (!req.file) return res.status(400).json({ error: 'Escolha uma imagem' });
+  let url;
+  try { url = await saveRoleIcon(req.file.buffer, role.id); } catch { return res.status(400).json({ error: 'Não deu pra ler essa imagem' }); }
+  if (role.icon?.startsWith('/uploads/role-icons/')) removeIfLocalUpload(role.icon);
+  db.prepare('UPDATE roles SET icon = ? WHERE id = ?').run(url, role.id);
+  broadcastRoles(req);
+  res.json({ role: serializeRole(db.prepare('SELECT * FROM roles WHERE id = ?').get(role.id)) });
 });
 
 // Ordem dos cargos (de cima pra baixo). Não-dono só reordena os que estão abaixo do seu.
@@ -123,6 +156,7 @@ router.delete('/:roleId', requireServerPermission('gerenciar_cargos'), (req, res
   if (aboveMe(req, role)) return res.status(403).json({ error: 'Esse cargo está acima ou no mesmo nível do seu' });
 
   db.prepare('DELETE FROM roles WHERE id = ?').run(role.id); // member_roles cai junto via ON DELETE CASCADE
+  if (role.icon?.startsWith('/uploads/role-icons/')) removeIfLocalUpload(role.icon);
   broadcastRoles(req);
   res.json({ ok: true });
 });

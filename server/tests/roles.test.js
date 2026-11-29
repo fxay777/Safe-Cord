@@ -59,6 +59,24 @@ async function user(name) {
   const anaM = mem.find((m) => m.id === ana.id);
   ok(anaM.roles.length === 2 && anaM.roles.every((r) => typeof r.hoist === 'boolean') && anaM.roles[0].position >= anaM.roles[1].position, 'membros vêm com cargos ordenados do mais alto, com "separado" e ícone');
 
+  // ── ícone: pronto, emoji ou imagem ──
+  const vipId = vip.d.role.id;
+  ok((await req('PUT', `/servers/${srv.id}/roles/${vipId}`, { icon: 'emoji:💎' }, dono.token)).d.role?.icon === 'emoji:💎', 'ícone pode ser um emoji');
+  ok((await req('PUT', `/servers/${srv.id}/roles/${vipId}`, { icon: 'emoji:👩🏽‍💻' }, dono.token)).d.role?.icon === 'emoji:👩🏽‍💻', 'emoji com tom de pele e junção também');
+  ok((await req('PUT', `/servers/${srv.id}/roles/${vipId}`, { icon: 'emoji:<script>' }, dono.token)).s === 400, 'texto qualquer fingindo ser emoji é recusado');
+  ok((await req('PUT', `/servers/${srv.id}/roles/${vipId}`, { icon: '/uploads/avatars/de-outro.webp' }, dono.token)).s === 400, 'não aceita apontar pra imagem de outra pessoa');
+  const sharp = require('sharp');
+  const png = await sharp({ create: { width: 300, height: 120, channels: 4, background: { r: 240, g: 180, b: 40, alpha: 1 } } }).png().toBuffer();
+  const fd = new FormData(); fd.append('icon', new Blob([png], { type: 'image/png' }), 'icone.png');
+  const upR = await fetch(`${B}/servers/${srv.id}/roles/${vipId}/icon`, { method: 'POST', headers: { Authorization: `Bearer ${dono.token}` }, body: fd });
+  const up = await upR.json();
+  const img = up.role?.icon ? Buffer.from(await (await fetch('http://localhost:4000' + up.role.icon)).arrayBuffer()) : null;
+  const meta = img ? await sharp(img).metadata() : {};
+  ok(upR.status === 200 && /^\/uploads\/role-icons\//.test(up.role.icon) && meta.width === 64 && meta.height === 64 && meta.hasAlpha, 'imagem enviada vira ícone 64×64 com fundo transparente (sem cortar)');
+  const fd2 = new FormData(); fd2.append('icon', new Blob([png], { type: 'image/png' }), 'x.png');
+  ok((await fetch(`${B}/servers/${srv.id}/roles/${admin.id}/icon`, { method: 'POST', headers: { Authorization: `Bearer ${adm.token}` }, body: fd2 })).status === 403, 'Admin não troca o ícone do próprio cargo');
+  ok((await req('PUT', `/servers/${srv.id}/roles/${vipId}`, { name: 'VIP+' }, dono.token)).d.role?.icon === up.role.icon, 'editar o nome mantém a imagem');
+
   for (const u of [dono, mod, adm, ana]) u.sock.close();
   console.log(fails ? `\n${fails} FALHA(S)` : '\nTUDO OK');
   process.exit(fails ? 1 : 0);

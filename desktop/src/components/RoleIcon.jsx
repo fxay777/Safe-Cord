@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveAssetUrl } from '../api';
 import { ShieldCheckIcon, CrownIcon, StarIcon, DiamondIcon, RocketIcon, HeartIcon, WandIcon, GameControllerIcon, MusicIcon, SparklesIcon, BugIcon, TicketIcon, CheckIcon, BoltIcon } from './Icons';
 
 // Ícones prontos pra cargos (SVG, nada de emoji). A chave é o que fica salvo no servidor.
@@ -11,6 +12,12 @@ export const ROLE_ICONS = [
 const BY_KEY = Object.fromEntries(ROLE_ICONS.map(([k, , I]) => [k, I]));
 
 export default function RoleIcon({ icon, color, size = 13, title, style }) {
+  if (typeof icon === 'string' && icon.startsWith('emoji:')) {
+    return <span title={title} style={{ fontFamily: 'var(--font-emoji)', fontSize: size + 1, lineHeight: 1, flexShrink: 0, ...style }} data-role-icon-emoji>{icon.slice(6)}</span>;
+  }
+  if (typeof icon === 'string' && icon.startsWith('/uploads/')) {
+    return <img src={resolveAssetUrl(icon)} alt="" title={title} style={{ width: size + 3, height: size + 3, objectFit: 'contain', flexShrink: 0, ...style }} data-role-icon-img />;
+  }
   const I = BY_KEY[icon];
   if (!I) return null;
   return <I size={size} style={{ color: color || 'currentColor', flexShrink: 0, ...style }} title={title} />;

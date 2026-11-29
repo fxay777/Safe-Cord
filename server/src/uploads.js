@@ -77,6 +77,20 @@ async function saveServerBanner(buffer, serverId) {
   return `/uploads/server-banners/${filename}`;
 }
 
+// Ícone de cargo: 64×64 sem cortar (fundo transparente), pra caber do lado do nome
+const ROLE_ICON_DIR = path.join(UPLOAD_ROOT, 'role-icons');
+fs.mkdirSync(ROLE_ICON_DIR, { recursive: true });
+async function saveRoleIcon(buffer, roleId) {
+  const optimized = await sharp(buffer, { limitInputPixels: 40e6 })
+    .rotate()
+    .resize(64, 64, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .webp({ quality: 90 })
+    .toBuffer();
+  const filename = `${roleId}-${uuidv4()}.webp`;
+  fs.writeFileSync(path.join(ROLE_ICON_DIR, filename), optimized);
+  return `/uploads/role-icons/${filename}`;
+}
+
 /** Apaga um arquivo antigo de upload (avatar ou banner) se ele pertencer ao nosso /uploads. */
 function removeIfLocalUpload(urlPath) {
   if (!urlPath || typeof urlPath !== 'string' || !urlPath.startsWith('/uploads/')) return;
@@ -219,5 +233,5 @@ function digitalFilePath(storedName) {
 module.exports = {
   uploadDigital, saveProductImage, saveStoreImage, digitalFilePath, MAX_DIGITAL_BYTES,
   upload, saveAvatar, saveBanner, saveServerIcon, saveServerBanner, removeIfLocalUpload, UPLOAD_ROOT,
-  uploadAttachment, saveMessageAttachment,
+  uploadAttachment, saveMessageAttachment, saveRoleIcon,
 };
