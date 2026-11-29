@@ -190,7 +190,11 @@ router.delete('/:serverId', (req, res) => {
   if (!server) return res.status(404).json({ error: 'Servidor não encontrado' });
   if (server.owner_id !== req.user.id) return res.status(403).json({ error: 'Só o dono pode excluir o servidor' });
 
+  const members = db.prepare('SELECT user_id FROM server_members WHERE server_id = ?').all(req.params.serverId);
   db.prepare('DELETE FROM servers WHERE id = ?').run(req.params.serverId); // FKs em cascata cuidam do resto
+  // Avisa todo mundo (inclusive outros aparelhos do dono) pra não ficar preso numa tela de servidor que não existe mais
+  const io = req.app.get('io');
+  for (const m of members) io?.to(`user:${m.user_id}`).emit('server:removed', { serverId: server.id, kind: 'deleted', name: server.name });
   res.json({ ok: true });
 });
 

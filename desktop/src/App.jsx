@@ -486,7 +486,7 @@ export default function App() {
     const onServerRemoved = ({ serverId, kind }) => {
       setServers((prev) => {
         const gone = prev.find((x) => x.id === serverId);
-        if (gone) setNotice(kind === 'ban' ? `Você foi banido de "${gone.name}"` : `Você foi expulso de "${gone.name}"`);
+        if (gone) setNotice(kind === 'ban' ? `Você foi banido de "${gone.name}"` : kind === 'deleted' ? `O servidor "${gone.name}" foi excluído` : `Você foi expulso de "${gone.name}"`);
         const rest = prev.filter((x) => x.id !== serverId);
         setActiveServerId((cur) => (cur === serverId ? rest[0]?.id || null : cur));
         return rest;
@@ -687,12 +687,14 @@ export default function App() {
     const { data } = await api.post('/servers', { name });
     setServers((prev) => [...prev, data.server]);
     setActiveServerId(data.server.id);
+    setView('server');
   }
 
   async function joinServer(inviteCode) {
     const { data } = await api.post('/servers/join', { inviteCode });
     await loadServers();
     setActiveServerId(data.server.id);
+    setView('server');
   }
 
   function pickNextServer(afterId) {
@@ -711,6 +713,9 @@ export default function App() {
     setServers((prev) => prev.filter((s) => s.id !== serverId));
     if (activeServerId === serverId) pickNextServer(serverId);
   }
+
+  // Sem servidor aberto (conta nova, saiu/apagou o último) → mostra o Início, nunca uma tela vazia
+  const shownView = view === 'server' && !activeServer ? 'friends' : view;
 
   if (!token || !user) {
     return <AuthScreen onAuth={handleAuth} />;
@@ -751,13 +756,13 @@ export default function App() {
         currentUserId={user.id}
         onLeaveServer={leaveServer}
         onDeleteServer={deleteServer}
-        friendsActive={view === 'friends'}
+        friendsActive={shownView === 'friends'}
         onOpenFriends={() => setView('friends')}
         pendingFriendRequests={pendingFriendRequests}
         unreadByServer={unreadByServer}
       />
 
-      {view === 'friends' ? (
+      {shownView === 'friends' ? (
         <ErrorBoundary label="Amigos e Conversas">
         <DirectMessagesView
           onOpenUserProfile={(userId, rect, preview) => setProfileTarget({ userId, rect, preview, serverId: null })}
