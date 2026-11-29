@@ -37,6 +37,7 @@ router.post('/', requireServerPermission('criar_canais'), (req, res) => {
   ).run(id, req.params.serverId, name.trim().slice(0, 40), maxPos + 1, req.user.id, now);
 
   const category = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+  broadcastCategories(req);
   res.status(201).json({ category });
 });
 
@@ -57,6 +58,7 @@ router.put('/:categoryId', requireServerPermission('criar_canais'), (req, res) =
 
   db.prepare('UPDATE categories SET name = ?, position = ? WHERE id = ?').run(nextName, nextPosition, category.id);
   const updated = db.prepare('SELECT * FROM categories WHERE id = ?').get(category.id);
+  broadcastCategories(req);
   res.json({ category: updated });
 });
 
@@ -77,8 +79,16 @@ router.delete('/:categoryId', requireMembership, (req, res) => {
     db.prepare('DELETE FROM categories WHERE id = ?').run(category.id);
   });
   tx();
-
+  broadcastCategories(req);
   res.json({ ok: true });
 });
+
+// Todo mundo do servidor vê categoria nova/renomeada/apagada na hora
+function broadcastCategories(req) {
+  const { serverRooms } = require('../channelx');
+  const serverId = req.params.serverId;
+  const categories = db.prepare('SELECT * FROM categories WHERE server_id = ? ORDER BY position ASC, created_at ASC').all(serverId);
+  req.app.get('io')?.to(serverRooms(serverId)).emit('categories:changed', { serverId, categories });
+}
 
 module.exports = router;

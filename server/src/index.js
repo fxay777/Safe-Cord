@@ -56,6 +56,8 @@ app.use('/api/servers/:serverId/tickets', ticketRoutes);
 app.use('/api/servers/:serverId/sounds', soundRoutes);
 app.use('/api/servers', serverRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/channels', require('./routes/threadRoutes'));
+app.use('/api/servers/:serverId/events', require('./routes/eventRoutes'));
 app.use('/api/friends', friendRoutes);
 app.use('/api/uploads', uploadRoutes);
 app.use('/api/servers/:serverId/roles', roleRoutes);
@@ -93,6 +95,7 @@ const io = new Server(httpServer, { cors: { origin: '*' } });
 const notifyUser = attachRealtime(io);
 app.set('notifyUser', notifyUser);
 app.set('io', io);
+require('./routes/eventRoutes').startEventScheduler(io);
 
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {

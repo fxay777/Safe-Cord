@@ -644,4 +644,48 @@ const insertBadge = db.prepare(
 );
 for (const b of DEFAULT_BADGES) insertBadge.run(b);
 
+
+// ─── Canais avançados: tópicos, fórum, avisos, modo lento e eventos ─────────
+// Tópico (thread) e post de fórum = canal "filho" (type 'thread', parent_id = canal de origem).
+// Assim reaproveitam mensagens, anexos, emojis e permissões sem caminho novo.
+{
+  const ch = new Set(db.prepare('PRAGMA table_info(channels)').all().map((c) => c.name));
+  const add = (col, def) => { if (!ch.has(col)) db.exec(`ALTER TABLE channels ADD COLUMN ${col} ${def}`); };
+  add('parent_id', 'TEXT');
+  add('owner_id', 'TEXT');                       // quem criou o tópico/post
+  add('starter_message_id', 'TEXT');             // mensagem que originou o tópico (canal de texto)
+  add('archived', 'INTEGER NOT NULL DEFAULT 0');
+  add('locked', 'INTEGER NOT NULL DEFAULT 0');   // só a staff responde
+  add('pinned', 'INTEGER NOT NULL DEFAULT 0');   // post fixado no topo do fórum
+  add('last_message_at', 'INTEGER');
+  add('message_count', 'INTEGER NOT NULL DEFAULT 0');
+  add('tags', "TEXT NOT NULL DEFAULT '[]'");     // fórum: etiquetas disponíveis · post: ids aplicados
+  add('slowmode', 'INTEGER NOT NULL DEFAULT 0'); // segundos entre mensagens da mesma pessoa
+  db.exec('CREATE INDEX IF NOT EXISTS idx_channels_parent ON channels(parent_id)');
+}
+db.exec(`
+CREATE TABLE IF NOT EXISTS server_events (
+  id TEXT PRIMARY KEY,
+  server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  starts_at INTEGER NOT NULL,
+  ends_at INTEGER,
+  location_type TEXT NOT NULL DEFAULT 'voice',  -- 'voice' (canal de voz do servidor) | 'external' (link/endereço)
+  channel_id TEXT REFERENCES channels(id) ON DELETE SET NULL,
+  location TEXT,
+  status TEXT NOT NULL DEFAULT 'scheduled',     -- 'scheduled' | 'active' | 'ended' | 'canceled'
+  reminded INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS event_interests (
+  event_id TEXT NOT NULL REFERENCES server_events(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (event_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_events_server ON server_events(server_id, starts_at);
+`);
+
 module.exports = db;

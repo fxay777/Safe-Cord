@@ -2,6 +2,7 @@ const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../auth');
 const { canViewChannel } = require('../tickets');
+const { threadSummary } = require('../channelx');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -35,7 +36,14 @@ router.get('/:channelId', (req, res) => {
     return { ...r, attachments, meta };
   });
 
-  res.json({ messages: attachBadges(messages) });
+  // Mensagem que virou tópico mostra o cartão "Tópico · N respostas"
+  if (messages.length) {
+    const ids = messages.map((m) => m.id);
+    const threads = db.prepare(`SELECT * FROM channels WHERE starter_message_id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+    const byMsg = new Map(threads.map((t) => [t.starter_message_id, threadSummary(t)]));
+    for (const m of messages) if (byMsg.has(m.id)) m.thread = byMsg.get(m.id);
+  }
+  res.json({ messages: attachBadges(messages), channel: { id: channel.id, type: channel.type, parent_id: channel.parent_id, slowmode: channel.slowmode || 0, locked: Boolean(channel.locked) } });
 });
 
 

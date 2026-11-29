@@ -40,12 +40,15 @@ function canViewTicket(ticket, userId) {
 /** Regra única de "pode ver esse canal?" — usada no histórico, no socket e na lista de canais. */
 function canViewChannel(channel, userId) {
   if (!channel) return false;
+  // Tópico/post enxerga quem enxerga o canal de origem
+  if (channel.parent_id) return canViewChannel(db.prepare('SELECT * FROM channels WHERE id = ?').get(channel.parent_id), userId);
   if (!channel.ticket_id) return isMember(channel.server_id, userId);
   return canViewTicket(getTicket(channel.ticket_id), userId);
 }
 
 function visibleChannels(serverId, userId) {
-  const rows = db.prepare('SELECT * FROM channels WHERE server_id = ? ORDER BY position ASC').all(serverId);
+  // Tópicos e posts não aparecem na lista lateral (são carregados dentro do canal)
+  const rows = db.prepare('SELECT * FROM channels WHERE server_id = ? AND parent_id IS NULL ORDER BY position ASC').all(serverId);
   const out = [];
   for (const c of rows) {
     if (!c.ticket_id) { out.push(c); continue; }

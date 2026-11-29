@@ -6,6 +6,7 @@ const { requireAuth } = require('../auth');
 const { getEffectivePermissions, requireServerPermission } = require('../permissions');
 const { effectiveStatus } = require('../statusUtils');
 
+const { serverRooms, sanitizeForumTags } = require('../channelx');
 const router = express.Router();
 router.use(requireAuth);
 
@@ -276,7 +277,7 @@ router.get('/:serverId/members', (req, res) => {
 router.post('/:serverId/channels', requireServerPermission('criar_canais'), (req, res) => {
   const { name, type, category_id } = req.body || {};
   if (!name || !name.trim()) return res.status(400).json({ error: 'Nome do canal é obrigatório' });
-  const safeType = type === 'voice' ? 'voice' : 'text';
+  const safeType = ['voice', 'announcement', 'forum'].includes(type) ? type : 'text';
 
   let categoryId = null;
   if (category_id) {
@@ -288,14 +289,20 @@ router.post('/:serverId/channels', requireServerPermission('criar_canais'), (req
   const id = uuidv4();
   const now = Date.now();
   const maxPos = db
-    .prepare('SELECT COALESCE(MAX(position), -1) as maxPos FROM channels WHERE server_id = ?')
+    .prepare('SELECT COALESCE(MAX(position), -1) as maxPos FROM channels WHERE server_id = ? AND parent_id IS NULL')
     .get(req.params.serverId).maxPos;
+  // Fórum já nasce com etiquetas úteis (dá pra trocar nas configurações do canal)
+  const tags = safeType === 'forum'
+    ? JSON.stringify([{ id: 'duvida', name: 'Dúvida', color: '#5B8CFF' }, { id: 'ideia', name: 'Ideia', color: '#F0B429' }, { id: 'resolvido', name: 'Resolvido', color: '#34D399' }])
+    : '[]';
 
   db.prepare(
-    'INSERT INTO channels (id, server_id, name, type, position, category_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run(id, req.params.serverId, name.trim().slice(0, 60), safeType, maxPos + 1, categoryId, now);
+    'INSERT INTO channels (id, server_id, name, type, position, category_id, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, req.params.serverId, name.trim().slice(0, 60), safeType, maxPos + 1, categoryId, tags, now);
 
   const channel = db.prepare('SELECT * FROM channels WHERE id = ?').get(id);
+  // Os outros membros veem o canal novo na hora (antes só depois de reabrir o app)
+  req.app.get('io')?.to(serverRooms(req.params.serverId)).emit('channel:created', { serverId: req.params.serverId, channel });
   res.status(201).json({ channel });
 });
 
@@ -335,8 +342,29 @@ router.put('/:serverId/channels/:channelId', requireServerPermission('gerenciar_
     }
   }
 
-  db.prepare('UPDATE channels SET name = ?, category_id = ?, topic = ?, user_limit = ?, bitrate = ? WHERE id = ?')
-    .run(nextName, categoryId, nextTopic, userLimit, bitrate, channel.id);
+  // Modo lento (texto, avisos, fórum): 0 a 6h
+  let slowmode = channel.slowmode || 0;
+  if (req.body?.slowmode !== undefined && channel.type !== 'voice') {
+    const n = Number(req.body.slowmode);
+    if (!Number.isInteger(n) || n < 0 || n > 21600) return res.status(400).json({ error: 'Modo lento entre 0 e 6 horas' });
+    slowmode = n;
+  }
+  // Texto ↔ avisos dá pra trocar (o histórico continua igual)
+  let nextType = channel.type;
+  if (req.body?.type && req.body.type !== channel.type) {
+    if (!['text', 'announcement'].includes(req.body.type) || !['text', 'announcement'].includes(channel.type)) return res.status(400).json({ error: 'Só dá pra trocar entre canal de texto e de avisos' });
+    nextType = req.body.type;
+  }
+  let tags = channel.tags || '[]';
+  if (req.body?.tags !== undefined && channel.type === 'forum') {
+    const clean = sanitizeForumTags(req.body.tags);
+    if (!clean) return res.status(400).json({ error: 'Etiquetas inválidas' });
+    tags = JSON.stringify(clean);
+  }
+  const locked = req.body?.locked !== undefined && channel.type === 'forum' ? (req.body.locked ? 1 : 0) : (channel.locked || 0);
+
+  db.prepare('UPDATE channels SET name = ?, category_id = ?, topic = ?, user_limit = ?, bitrate = ?, slowmode = ?, type = ?, tags = ?, locked = ? WHERE id = ?')
+    .run(nextName, categoryId, nextTopic, userLimit, bitrate, slowmode, nextType, tags, locked, channel.id);
   const updated = db.prepare('SELECT * FROM channels WHERE id = ?').get(channel.id);
   // Todo mundo no servidor vê a mudança (nome/descrição) na hora
   req.app.get('io')?.to(`server:${req.params.serverId}`).emit('channel:updated', { serverId: req.params.serverId, channel: updated });
@@ -347,11 +375,39 @@ router.delete('/:serverId/channels/:channelId', requireServerPermission('gerenci
   const channel = db.prepare('SELECT * FROM channels WHERE id = ? AND server_id = ?').get(req.params.channelId, req.params.serverId);
   if (!channel) return res.status(404).json({ error: 'Canal não encontrado' });
 
-  const remaining = db.prepare('SELECT COUNT(*) as n FROM channels WHERE server_id = ?').get(req.params.serverId).n;
+  if (channel.parent_id) return res.status(400).json({ error: 'Use a opção de apagar tópico' });
+  const remaining = db.prepare('SELECT COUNT(*) as n FROM channels WHERE server_id = ? AND parent_id IS NULL').get(req.params.serverId).n;
   if (remaining <= 1) return res.status(400).json({ error: 'O servidor precisa ter pelo menos um canal' });
 
-  db.prepare('DELETE FROM channels WHERE id = ?').run(channel.id);
+  db.transaction(() => {
+    db.prepare('DELETE FROM channels WHERE parent_id = ?').run(channel.id); // tópicos/posts juntos
+    db.prepare('DELETE FROM channels WHERE id = ?').run(channel.id);
+  })();
+  req.app.get('io')?.to(serverRooms(req.params.serverId)).emit('channel:deleted', { serverId: req.params.serverId, channelId: channel.id });
   res.json({ ok: true });
+});
+
+// Arrastar e soltar: ordem das categorias e dos canais (e de qual categoria cada um é), tudo de uma vez.
+// body: { categories: [id...], channels: [{ id, category_id|null }...] } — a ordem do array é a posição.
+router.put('/:serverId/layout', requireServerPermission('gerenciar_canais'), (req, res) => {
+  const serverId = req.params.serverId;
+  const cats = new Set(db.prepare('SELECT id FROM categories WHERE server_id = ?').all(serverId).map((c) => c.id));
+  const chans = new Set(db.prepare('SELECT id FROM channels WHERE server_id = ? AND parent_id IS NULL').all(serverId).map((c) => c.id));
+  const catOrder = Array.isArray(req.body?.categories) ? req.body.categories : [];
+  const chanOrder = Array.isArray(req.body?.channels) ? req.body.channels : [];
+  if (catOrder.some((id) => !cats.has(id)) || chanOrder.some((c) => !chans.has(c?.id) || (c.category_id && !cats.has(c.category_id)))) {
+    return res.status(400).json({ error: 'Organização inválida (algum canal ou categoria não é deste servidor)' });
+  }
+  db.transaction(() => {
+    catOrder.forEach((id, i) => db.prepare('UPDATE categories SET position = ? WHERE id = ?').run(i, id));
+    chanOrder.forEach((c, i) => db.prepare('UPDATE channels SET position = ?, category_id = ? WHERE id = ?').run(i, c.category_id || null, c.id));
+  })();
+  const layout = {
+    categories: db.prepare('SELECT * FROM categories WHERE server_id = ? ORDER BY position').all(serverId),
+    channels: db.prepare('SELECT id, position, category_id FROM channels WHERE server_id = ? AND parent_id IS NULL').all(serverId),
+  };
+  req.app.get('io')?.to(serverRooms(serverId)).emit('server:layout', { serverId, ...layout });
+  res.json(layout);
 });
 
 module.exports = router;

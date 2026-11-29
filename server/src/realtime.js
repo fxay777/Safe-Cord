@@ -1,6 +1,8 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('./db');
 const { canViewChannel, getTicket, ticketAudience } = require('./tickets');
+const { sanitizeAttachments } = require('./attachments');
+const X = require('./channelx');
 const { hasPermission } = require('./permissions');
 const SB = require('./soundboard');
 const { verifyToken } = require('./auth');
@@ -10,26 +12,6 @@ const { effectiveStatus } = require('./statusUtils');
 const voiceRooms = new Map();
 const socketUser = new Map(); // socketId -> user info
 const userSockets = new Map(); // userId -> Set<socketId>  — pra mandar evento pra um usuário específico (ex: pedido de amizade)
-
-// Só aceita o que esperamos de um anexo. O arquivo já subiu por REST antes da mensagem;
-// aqui é só repassar os metadados, nunca confiar cegamente no que o cliente mandou.
-function sanitizeAttachments(list) {
-  if (!Array.isArray(list)) return [];
-  return list
-    .filter((a) => a && typeof a.url === 'string' && a.url.startsWith('/uploads/'))
-    .slice(0, 6) // no máximo 6 arquivos por mensagem
-    .map((a) => ({
-      url: a.url,
-      name: typeof a.name === 'string' ? a.name.slice(0, 200) : 'arquivo',
-      size: typeof a.size === 'number' ? a.size : null,
-      width: typeof a.width === 'number' ? a.width : null,
-      height: typeof a.height === 'number' ? a.height : null,
-      type: typeof a.type === 'string' && /^(image|video)\/[a-z0-9.+-]+$/.test(a.type) ? a.type : 'image/webp',
-      duration: typeof a.duration === 'number' ? a.duration : null,
-      animated: Boolean(a.animated),
-      sticker: a.sticker && typeof a.sticker === 'object' ? { id: String(a.sticker.id || '').slice(0, 64), pack: String(a.sticker.pack || '').slice(0, 64) } : undefined,
-    }));
-}
 
 /** Quem participa de uma conversa (1:1 ou grupo). */
 const badgesOfStmt = db.prepare(
@@ -108,6 +90,11 @@ function attachRealtime(io) {
           return;
         }
       }
+      const blocked = X.writeBlock(channel, socket.user.id);
+      if (blocked) { socket.emit('message:rejected', { channelId, error: blocked }); return; }
+      const wait = X.slowmodeWait(channel, socket.user.id);
+      if (wait) { socket.emit('message:rejected', { channelId, error: `Modo lento: espere ${wait}s`, retryAfter: wait }); return; }
+      X.markSent(channel, socket.user.id);
 
       const id = uuidv4();
       const created_at = Date.now();
@@ -122,17 +109,18 @@ function attachRealtime(io) {
       // Vai pra TODOS os membros do servidor (sala pessoal de cada um), não só pra quem está
       // com o canal aberto — é isso que faz o contador de não lidas acumular nos outros canais.
       // Canal de ticket: só pra quem enxerga o ticket
-      const memberRooms = channel.ticket_id
-        ? ticketAudience(getTicket(channel.ticket_id)).map((u) => `user:${u}`)
-        : db
-          .prepare('SELECT user_id FROM server_members WHERE server_id = ?')
-          .all(channel.server_id)
-          .map((m) => `user:${m.user_id}`);
+      const memberRooms = X.roomsOf(X.channelAudienceIds(channel));
+      // Tópico: atualiza contador/atividade (e reabre se estava arquivado, como no Discord)
+      if (channel.type === 'thread') {
+        db.prepare('UPDATE channels SET message_count = message_count + 1, last_message_at = ?, archived = 0 WHERE id = ?').run(created_at, channel.id);
+        io.to(memberRooms).emit('thread:updated', { serverId: channel.server_id, parentId: channel.parent_id, thread: X.threadSummary(X.getChannel(channel.id)) });
+      }
       // Só pras salas pessoais de quem pode ver AGORA (a sala do canal pode ter alguém que perdeu acesso)
       io.to(memberRooms).emit('message:new', {
         id,
         channelId,
         serverId: channel.server_id,
+        parentId: channel.parent_id || null, // mensagem dentro de tópico/post
         content: trimmed,
         kind: 'text',
         meta: {},
@@ -219,6 +207,8 @@ function attachRealtime(io) {
 
     // ---- Sinalização WebRTC para canais de voz (topologia mesh) ----
     socket.on('server:join', (serverId) => {
+      // Só membro escuta os eventos do servidor (antes qualquer um com o id entrava na sala)
+      if (!db.prepare('SELECT 1 FROM server_members WHERE server_id = ? AND user_id = ?').get(serverId, socket.user.id)) return;
       socket.join(`server:${serverId}`);
       // Manda o estado atual de todas as salas de voz desse servidor pra quem acabou
       // de entrar — sem isso, só quem já tava vendo a tela quando alguém entrou na call
