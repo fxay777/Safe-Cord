@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { resolveAssetUrl } from '../api';
 import { statusMeta } from './UserProfilePopup';
 import { SearchIcon, CrownIcon, MoreIcon, CloseIcon } from './Icons';
+import RoleIcon, { nameColorOf, hoistRoleOf, iconRoleOf } from './RoleIcon';
 
 // "Visto há 5 min / 2h / 3 dias" a partir de quando a última conexão caiu
 function lastSeenLabel(ts) {
@@ -32,6 +33,21 @@ export default function MemberList({ members, ownerId, onOpenProfile }) {
     .filter((m) => !m.status || m.status === 'offline')
     .sort((a, b) => (b.last_seen_at || 0) - (a.last_seen_at || 0));
   const totalOnline = members.filter((m) => m.status && m.status !== 'offline').length;
+
+  // Como no Discord: quem está online fica no grupo do cargo mais alto marcado "exibir separado";
+  // o resto vai pra "Online". Offline fica tudo junto embaixo.
+  const byRole = new Map();
+  const rest = [];
+  const nameOf = (m) => (m.display_name || m.username || '').toLowerCase();
+  for (const m of online) {
+    const r = hoistRoleOf(m.roles);
+    if (!r) { rest.push(m); continue; }
+    if (!byRole.has(r.id)) byRole.set(r.id, { role: r, list: [] });
+    byRole.get(r.id).list.push(m);
+  }
+  const hoisted = [...byRole.values()].sort((a, b) => b.role.position - a.role.position);
+  hoisted.forEach((g) => g.list.sort((a, b) => nameOf(a).localeCompare(nameOf(b))));
+  rest.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
 
   return (
     <div style={styles.wrap}>
@@ -71,7 +87,10 @@ export default function MemberList({ members, ownerId, onOpenProfile }) {
       )}
 
       <div style={styles.list}>
-        <Group title={`Online — ${online.length}`} dotColor="var(--success)" members={online} ownerId={ownerId} onOpenProfile={onOpenProfile} />
+        {hoisted.map(({ role, list }) => (
+          <Group key={role.id} title={`${role.name} — ${list.length}`} role={role} members={list} ownerId={ownerId} onOpenProfile={onOpenProfile} />
+        ))}
+        <Group title={`Online — ${rest.length}`} dotColor="var(--success)" members={rest} ownerId={ownerId} onOpenProfile={onOpenProfile} />
         {showOffline && <Group title={`Offline — ${offline.length}`} dotColor="var(--text-low)" members={offline} ownerId={ownerId} dim onOpenProfile={onOpenProfile} />}
         {q && online.length === 0 && offline.length === 0 && <div style={styles.empty}>Ninguém com esse nome.</div>}
       </div>
@@ -79,15 +98,19 @@ export default function MemberList({ members, ownerId, onOpenProfile }) {
   );
 }
 
-function Group({ title, dotColor, members, ownerId, dim, onOpenProfile }) {
+function Group({ title, dotColor, role, members, ownerId, dim, onOpenProfile }) {
   if (members.length === 0) return null;
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={styles.label}><span style={{ ...styles.labelDot, background: dotColor }} />{title}</div>
+    <div style={{ marginBottom: 14 }} data-member-group={role ? role.name : title.split(' —')[0]}>
+      <div style={styles.label}>
+        {role?.icon ? <RoleIcon icon={role.icon} color={role.color} size={13} /> : <span style={{ ...styles.labelDot, background: role ? role.color : dotColor }} />}
+        <span style={role ? { color: 'var(--text-hi)' } : undefined}>{title}</span>
+      </div>
       {members.map((m) => {
         const displayName = m.display_name || m.username;
         const initials = (displayName || '?').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-        const topRole = (m.roles && m.roles[0]) || null;
+        const nameColor = nameColorOf(m.roles);
+        const iconRole = iconRoleOf(m.roles);
         const isOwner = m.is_owner || (ownerId && m.id === ownerId);
         const meta = statusMeta(m.status);
         const subtitle = dim
@@ -115,7 +138,8 @@ function Group({ title, dotColor, members, ownerId, dim, onOpenProfile }) {
             </div>
             <div style={styles.nameCol}>
               <div style={styles.nameLine}>
-                <span style={{ ...styles.name, color: dim ? 'var(--text-mid)' : (topRole?.color || 'var(--text-hi)') }}>{displayName}</span>
+                <span style={{ ...styles.name, color: nameColor ? (dim ? `color-mix(in srgb, ${nameColor} 60%, var(--text-low))` : nameColor) : dim ? 'var(--text-mid)' : 'var(--text-hi)' }}>{displayName}</span>
+                {iconRole && <RoleIcon icon={iconRole.icon} color={iconRole.color} size={12} title={iconRole.name} style={{ opacity: dim ? 0.6 : 1 }} />}
                 {isOwner && <CrownIcon size={13} style={{ color: '#F0B429', flexShrink: 0 }} title="Dono do servidor" />}
               </div>
               <div style={styles.sub}>{subtitle}</div>

@@ -688,4 +688,12 @@ CREATE TABLE IF NOT EXISTS event_interests (
 CREATE INDEX IF NOT EXISTS idx_events_server ON server_events(server_id, starts_at);
 `);
 
+
+// ─── Cargos separados na lista de membros (como no Discord) ─────────────────
+{
+  const rc = new Set(db.prepare('PRAGMA table_info(roles)').all().map((c) => c.name));
+  if (!rc.has('hoist')) db.exec('ALTER TABLE roles ADD COLUMN hoist INTEGER NOT NULL DEFAULT 0'); // grupo próprio na lista
+  if (!rc.has('icon')) db.exec('ALTER TABLE roles ADD COLUMN icon TEXT');                         // ícone pronto (chave)
+}
+
 module.exports = db;

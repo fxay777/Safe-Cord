@@ -840,3 +840,7 @@ export function PinIcon({ size = 16, ...props }) {
 export function ArchiveIcon({ size = 16, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><rect x="3.5" y="4" width="17" height="4.5" rx="1.4" {...stroke} /><path d="M5 8.5v9.7A1.8 1.8 0 0 0 6.8 20h10.4a1.8 1.8 0 0 0 1.8-1.8V8.5M10 12.5h4" {...stroke} /></svg>;
 }
+
+export function BoltIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M13.2 2.8 4.8 13.4a.6.6 0 0 0 .5 1h5.4l-1.1 6.8a.4.4 0 0 0 .7.3l8.4-10.6a.6.6 0 0 0-.5-1h-5.4l1.1-6.8a.4.4 0 0 0-.7-.3Z" {...stroke} /></svg>;
+}

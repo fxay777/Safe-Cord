@@ -76,7 +76,22 @@ function requireServerPermission(key) {
   };
 }
 
+/**
+ * Hierarquia: posição do cargo mais alto do membro (maior = mais alto). Dono = Infinity.
+ * Ninguém mexe em cargo igual ou acima do seu, nem em quem está igual ou acima de você.
+ */
+function topRolePosition(serverId, userId) {
+  const server = db.prepare('SELECT owner_id FROM servers WHERE id = ?').get(serverId);
+  if (server?.owner_id === userId) return Infinity;
+  const row = db.prepare(
+    `SELECT MAX(r.position) AS top FROM member_roles mr JOIN roles r ON r.id = mr.role_id
+     WHERE mr.server_id = ? AND mr.user_id = ?`,
+  ).get(serverId, userId);
+  return row?.top ?? -1;
+}
+
 module.exports = {
+  topRolePosition,
   PERMISSIONS,
   PERMISSION_KEYS,
   parsePermissions,

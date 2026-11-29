@@ -3,9 +3,10 @@ import { resolveAssetUrl } from '../api';
 import {
   CloseIcon, CheckIcon, HashIcon, SpeakerIcon, TrashIcon, EditIcon, PlusIcon, ImageIcon, SearchIcon,
   UsersIcon, ShieldCheckIcon, GearIcon, CrownIcon, LinkIcon, UserPlusIcon, AlertIcon, ChevronDownIcon, TicketIcon, MusicIcon,
-  MegaphoneIcon, ForumIcon, ClockIcon,
+  MegaphoneIcon, ForumIcon, ClockIcon, LockIcon,
 } from './Icons';
 import { SLOWMODE_OPTIONS } from './channels/util';
+import RoleIcon, { ROLE_ICONS } from './RoleIcon';
 
 const TYPE_ICON = { voice: SpeakerIcon, announcement: MegaphoneIcon, forum: ForumIcon, text: HashIcon };
 const TAG_COLORS = ['#5B8CFF', '#34D399', '#F0B429', '#FB7185', '#A78BFA', '#38BDF8', '#F97316', '#94A3B8'];
@@ -103,7 +104,7 @@ export default function ServerSettingsModal({
             />
           )}
           {section === 'roles' && (
-            <Roles api={api} server={server} roles={roles} members={members} onCreateRole={onCreateRole} onUpdateRole={onUpdateRole} onDeleteRole={onDeleteRole} />
+            <Roles api={api} server={server} roles={roles} members={members} user={user} onCreateRole={onCreateRole} onUpdateRole={onUpdateRole} onDeleteRole={onDeleteRole} />
           )}
           {section === 'members' && (
             <Members
@@ -507,7 +508,26 @@ function ChannelRow({ channel, categories, canManage, open, onToggle, onSave, on
 }
 
 // ─── Cargos ─────────────────────────────────────────────────────────────────
-function Roles({ api, server, roles, members, onCreateRole, onUpdateRole, onDeleteRole }) {
+function Roles({ api, server, roles: rawRoles, members, user, onCreateRole, onUpdateRole, onDeleteRole }) {
+  const roles = useMemo(() => [...rawRoles].sort((a, b) => b.position - a.position), [rawRoles]);
+  const isOwner = server.owner_id === user?.id;
+  // Hierarquia: só mexe em cargo abaixo do seu cargo mais alto (o dono mexe em tudo)
+  const myTop = isOwner ? Infinity : Math.max(-1, ...((members.find((m) => m.id === user?.id)?.roles) || []).map((r) => r.position ?? -1));
+  const myPerms = new Set(isOwner ? [] : ((members.find((m) => m.id === user?.id)?.roles) || []).flatMap((r) => rawRoles.find((x) => x.id === r.id)?.permissions || []));
+  const canEdit = (r) => r && r.position < myTop;
+  const [orderBusy, setOrderBusy] = useState(false);
+  async function move(role, dir) {
+    const manageable = roles.filter(canEdit);
+    const i = manageable.findIndex((r) => r.id === role.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= manageable.length) return;
+    const ids = manageable.map((r) => r.id);
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    setOrderBusy(true); setError('');
+    try { await api.put(`/servers/${server.id}/roles/order/all`, { roleIds: ids }); }
+    catch (err) { setError(err?.response?.data?.error || 'Não deu pra mudar a ordem'); }
+    finally { setOrderBusy(false); }
+  }
   const [catalog, setCatalog] = useState([]);
   const [selectedId, setSelectedId] = useState(roles[0]?.id || null);
   const [draft, setDraft] = useState(null);
@@ -521,17 +541,20 @@ function Roles({ api, server, roles, members, onCreateRole, onUpdateRole, onDele
 
   const selected = roles.find((r) => r.id === selectedId) || null;
   useEffect(() => {
-    setDraft(selected ? { name: selected.name, color: selected.color || '#94A3B8', permissions: [...(selected.permissions || [])] } : null);
+    setDraft(selected ? { name: selected.name, color: selected.color || '#94A3B8', permissions: [...(selected.permissions || [])], hoist: Boolean(selected.hoist), icon: selected.icon || null } : null);
     setError('');
-  }, [selectedId, selected?.name, selected?.color, JSON.stringify(selected?.permissions)]);
+  }, [selectedId, selected?.name, selected?.color, selected?.hoist, selected?.icon, JSON.stringify(selected?.permissions)]);
 
   const countFor = (roleId) => members.filter((m) => (m.roles || []).some((r) => r.id === roleId)).length;
-  const dirty = selected && draft && JSON.stringify(draft) !== JSON.stringify({ name: selected.name, color: selected.color || '#94A3B8', permissions: selected.permissions || [] });
+  const snapshot = (r) => ({ name: r.name, color: r.color || '#94A3B8', permissions: r.permissions || [], hoist: Boolean(r.hoist), icon: r.icon || null });
+  const dirty = selected && draft && JSON.stringify(draft) !== JSON.stringify(snapshot(selected));
+  const locked = selected && !canEdit(selected);
 
   async function create() {
     setError('');
     try {
       const role = await onCreateRole('novo cargo', '#6FB1FF', { permissions: ['ver_canais', 'enviar_mensagens'] });
+      // cargo novo nasce embaixo de todos; a lista recarrega sozinha (roles:changed)
       if (role?.id) setSelectedId(role.id);
     } catch (err) {
       setError(err?.response?.data?.error || 'Não foi possível criar o cargo');
@@ -541,7 +564,7 @@ function Roles({ api, server, roles, members, onCreateRole, onUpdateRole, onDele
   async function save() {
     if (!draft.name.trim()) return setError('Dê um nome pro cargo');
     setSaving(true); setError('');
-    try { await onUpdateRole(selected.id, { name: draft.name.trim(), color: draft.color, permissions: draft.permissions }); } catch (err) { setError(err?.response?.data?.error || 'Não foi possível salvar'); } finally { setSaving(false); }
+    try { await onUpdateRole(selected.id, { name: draft.name.trim(), color: draft.color, permissions: draft.permissions, hoist: draft.hoist, icon: draft.icon }); } catch (err) { setError(err?.response?.data?.error || 'Não foi possível salvar'); } finally { setSaving(false); }
   }
 
   function toggle(key) {
@@ -550,18 +573,28 @@ function Roles({ api, server, roles, members, onCreateRole, onUpdateRole, onDele
 
   return (
     <div>
-      <Header title="Cargos" sub="Cargos dão cor ao nome e definem o que cada pessoa pode fazer. O dono sempre pode tudo." />
+      <Header title="Cargos" sub="Cargos dão cor e ícone ao nome, separam a lista de membros e definem o que cada pessoa pode fazer. Quem está mais alto manda em quem está embaixo; o dono pode tudo." />
       <div style={S.rolesLayout}>
         <div style={S.roleList}>
           <button type="button" style={{ ...S.btnPrimary, width: '100%', marginBottom: 8 }} onClick={create}><PlusIcon size={14} /> Criar cargo</button>
           {roles.length === 0 && <div style={S.hint}>Nenhum cargo ainda.</div>}
           {roles.map((r) => (
-            <button key={r.id} type="button" onClick={() => setSelectedId(r.id)} style={{ ...S.roleItem, ...(selectedId === r.id ? S.roleItemOn : {}) }}>
-              <span style={{ ...S.roleDot, background: r.color || '#94A3B8' }} />
-              <span style={S.roleItemName}>{r.name}</span>
-              <span style={S.roleCount}><UsersIcon size={11} /> {countFor(r.id)}</span>
-            </button>
+            <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+              <button type="button" onClick={() => setSelectedId(r.id)} style={{ ...S.roleItem, flex: 1, minWidth: 0, ...(selectedId === r.id ? S.roleItemOn : {}) }} data-role-item={r.name}>
+                {r.icon ? <RoleIcon icon={r.icon} color={r.color} size={13} /> : <span style={{ ...S.roleDot, background: r.color || '#94A3B8' }} />}
+                <span style={S.roleItemName}>{r.name}</span>
+                {!canEdit(r) && <LockIcon size={11} style={{ color: 'var(--text-low)', flexShrink: 0 }} title="Acima ou no mesmo nível do seu cargo" />}
+                <span style={S.roleCount}><UsersIcon size={11} /> {countFor(r.id)}</span>
+              </button>
+              {canEdit(r) && (
+                <span style={{ display: 'flex', flexDirection: 'column' }}>
+                  <button type="button" disabled={orderBusy} title="Subir" style={S.orderBtn} onClick={() => move(r, -1)} data-role-up={r.name}><ChevronDownIcon size={11} style={{ transform: 'rotate(180deg)' }} /></button>
+                  <button type="button" disabled={orderBusy} title="Descer" style={S.orderBtn} onClick={() => move(r, 1)}><ChevronDownIcon size={11} /></button>
+                </span>
+              )}
+            </div>
           ))}
+          {roles.length > 0 && <div style={{ ...S.hint, marginTop: 8, fontSize: 11.5 }}>De cima pra baixo = do mais alto pro mais baixo.</div>}
         </div>
 
         <div style={S.roleEditor}>
@@ -573,10 +606,16 @@ function Roles({ api, server, roles, members, onCreateRole, onUpdateRole, onDele
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                <span style={{ ...S.rolePreview, color: draft.color }}>{draft.name || 'cargo'}</span>
+              {locked && (
+                <div style={{ ...S.hint, display: 'flex', alignItems: 'center', gap: 7, padding: '9px 12px', borderRadius: 10, background: 'var(--bg-elevated)', marginBottom: 12 }}>
+                  <LockIcon size={13} /> Esse cargo está acima ou no mesmo nível do seu — só quem está mais alto (ou o dono) pode mexer.
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                <span style={{ ...S.rolePreview, color: draft.color, display: 'inline-flex', alignItems: 'center', gap: 6 }}>{draft.name || 'cargo'} {draft.icon && <RoleIcon icon={draft.icon} color={draft.color} size={15} />}</span>
                 <span style={S.hint}>é assim que o nome aparece no chat</span>
               </div>
+              <fieldset disabled={locked} style={{ border: 'none', padding: 0, margin: 0, opacity: locked ? 0.6 : 1 }}>
               <Field label="Nome do cargo"><input style={S.input} value={draft.name} maxLength={32} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} /></Field>
               <Field label="Cor">
                 <div style={S.swatches}>
@@ -591,24 +630,44 @@ function Roles({ api, server, roles, members, onCreateRole, onUpdateRole, onDele
                   </label>
                 </div>
               </Field>
+              <Field label="Ícone" hint="Aparece do lado do nome, no chat e na lista.">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  <button type="button" onClick={() => setDraft((d) => ({ ...d, icon: null }))} style={{ ...S.roleIconPick, ...(!draft.icon ? S.roleIconPickOn : {}) }} title="Sem ícone"><CloseIcon size={12} /></button>
+                  {ROLE_ICONS.map(([key, label]) => (
+                    <button key={key} type="button" title={label} onClick={() => setDraft((d) => ({ ...d, icon: key }))} style={{ ...S.roleIconPick, ...(draft.icon === key ? S.roleIconPickOn : {}) }} data-role-icon={key}>
+                      <RoleIcon icon={key} color={draft.color} size={15} />
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              <label style={{ ...S.permRow, marginBottom: 12, cursor: 'pointer' }} onClick={(e) => { e.preventDefault(); if (!locked) setDraft((d) => ({ ...d, hoist: !d.hoist })); }} data-role-hoist>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={S.permName}>Exibir membros desse cargo separadamente</div>
+                  <div style={S.permHelp}>Cria um grupo próprio na lista de membros (ex.: "{draft.name || 'Moderador'} — 4"), acima de "Online".</div>
+                </div>
+                <Toggle on={draft.hoist} onChange={() => setDraft((d) => ({ ...d, hoist: !d.hoist }))} />
+              </label>
               <div style={{ ...S.label, marginTop: 6 }}>Permissões</div>
               <div style={S.permList}>
                 {catalog.map((p) => (
-                  <label key={p.key} style={S.permRow}>
+                  <label key={p.key} style={{ ...S.permRow, cursor: 'pointer' }} onClick={(e) => { e.preventDefault(); if (!locked && (isOwner || myPerms.has(p.key) || draft.permissions.includes(p.key))) toggle(p.key); }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={S.permName}>{p.label}</div>
                       <div style={S.permHelp}>{PERMISSION_HELP[p.key] || ''}</div>
                     </div>
-                    <Toggle on={draft.permissions.includes(p.key)} onChange={() => toggle(p.key)} danger={p.key === 'banir_membros' || p.key === 'gerenciar_servidor'} />
+                    {!isOwner && !myPerms.has(p.key) && !draft.permissions.includes(p.key)
+                      ? <span style={{ ...S.hint, fontSize: 11 }} title="Você só dá permissões que você tem"><LockIcon size={12} /></span>
+                      : <Toggle on={draft.permissions.includes(p.key)} onChange={() => toggle(p.key)} danger={p.key === 'banir_membros' || p.key === 'gerenciar_servidor'} />}
                   </label>
                 ))}
               </div>
+              </fieldset>
               {error && <div style={{ ...S.error, marginTop: 10 }}>{error}</div>}
               <div style={{ display: 'flex', gap: 8, marginTop: 14, alignItems: 'center' }}>
-                <button type="button" style={S.linkDanger} onClick={() => setConfirm(true)}><TrashIcon size={13} /> Excluir cargo</button>
+                {!locked && <button type="button" style={S.linkDanger} onClick={() => setConfirm(true)}><TrashIcon size={13} /> Excluir cargo</button>}
                 <div style={{ flex: 1 }} />
-                {dirty && <button type="button" style={S.btnGhost} onClick={() => setDraft({ name: selected.name, color: selected.color || '#94A3B8', permissions: [...(selected.permissions || [])] })}>Desfazer</button>}
-                <button type="button" style={S.btnPrimary} disabled={!dirty || saving} onClick={save}>{saving ? 'Salvando…' : 'Salvar cargo'}</button>
+                {dirty && <button type="button" style={S.btnGhost} onClick={() => setDraft(snapshot(selected))}>Desfazer</button>}
+                <button type="button" style={S.btnPrimary} disabled={!dirty || saving || locked} onClick={save}>{saving ? 'Salvando…' : 'Salvar cargo'}</button>
               </div>
             </>
           )}
@@ -641,7 +700,12 @@ function Members({ api, server, members, roles, user, canAssign, canModerate, is
     const full = roles.find((x) => x.id === r.id);
     return full?.permissions?.includes('banir_membros') || full?.permissions?.includes('gerenciar_servidor');
   });
-  const canActOn = (m) => canModerate && m.id !== user?.id && m.id !== server.owner_id && (isOwner || !isModerator(m));
+  // Hierarquia: posição do cargo mais alto (dono = infinito). Só mexe em quem está abaixo de você.
+  const topOf = (m) => (m?.id === server.owner_id ? Infinity : Math.max(-1, ...((m?.roles) || []).map((r) => r.position ?? -1)));
+  const myTop = topOf(members.find((m) => m.id === user?.id) || { id: user?.id, roles: [] });
+  const below = (m) => isOwner || topOf(m) < myTop;
+  const canActOn = (m) => canModerate && m.id !== user?.id && m.id !== server.owner_id && below(m) && (isOwner || !isModerator(m));
+  const sortedRoles = [...roles].sort((a, b) => b.position - a.position);
 
   async function toggleRole(member, roleId) {
     const current = (member.roles || []).map((r) => r.id);
@@ -688,7 +752,7 @@ function Members({ api, server, members, roles, user, canAssign, canModerate, is
                 </div>
                 <div style={S.memberRoles}>
                   {(m.roles || []).map((r) => (
-                    <span key={r.id} style={S.roleChip}><span style={{ ...S.roleDot, width: 8, height: 8, background: r.color || '#94A3B8' }} />{r.name}</span>
+                    <span key={r.id} style={S.roleChip}>{r.icon ? <RoleIcon icon={r.icon} color={r.color} size={11} /> : <span style={{ ...S.roleDot, width: 8, height: 8, background: r.color || '#94A3B8' }} />}{r.name}</span>
                   ))}
                   {(m.roles || []).length === 0 && <span style={S.memberMeta}>{owner ? 'Dono do servidor' : 'Sem cargo'}</span>}
                   {m.joined_at && <span style={S.memberMeta}>· entrou em {new Date(m.joined_at).toLocaleDateString('pt-BR')}</span>}
@@ -696,8 +760,8 @@ function Members({ api, server, members, roles, user, canAssign, canModerate, is
               </div>
 
               <div style={{ position: 'relative', display: 'flex', gap: 6 }}>
-                {canAssign && roles.length > 0 && (
-                  <button type="button" style={S.btnSmall} onClick={() => setRoleMenu(roleMenu === m.id ? null : m.id)}>
+                {canAssign && roles.length > 0 && m.id !== server.owner_id && (below(m) || m.id === user?.id) && (
+                  <button type="button" style={S.btnSmall} onClick={() => setRoleMenu(roleMenu === m.id ? null : m.id)} data-member-roles={m.username}>
                     <ShieldCheckIcon size={13} /> Cargos
                   </button>
                 )}
@@ -709,12 +773,16 @@ function Members({ api, server, members, roles, user, canAssign, canModerate, is
                 )}
                 {roleMenu === m.id && (
                   <div style={S.roleMenu} onMouseLeave={() => setRoleMenu(null)}>
-                    {roles.map((r) => {
+                    {sortedRoles.map((r) => {
                       const has = (m.roles || []).some((x) => x.id === r.id);
+                      const blocked = !isOwner && r.position >= myTop;
                       return (
-                        <button key={r.id} type="button" style={S.roleMenuItem} onClick={() => toggleRole(m, r.id)}>
+                        <button key={r.id} type="button" disabled={blocked} title={blocked ? 'Cargo acima ou no nível do seu' : undefined}
+                          style={{ ...S.roleMenuItem, ...(blocked ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }} onClick={() => toggleRole(m, r.id)} data-assign-role={r.name}>
                           <span style={{ ...S.check, ...(has ? { background: r.color || 'var(--accent)', borderColor: 'transparent' } : {}) }}>{has && <CheckIcon size={10} />}</span>
-                          <span style={{ color: r.color || 'var(--text-hi)', fontWeight: 600 }}>{r.name}</span>
+                          {r.icon && <RoleIcon icon={r.icon} color={r.color} size={13} />}
+                          <span style={{ color: r.color || 'var(--text-hi)', fontWeight: 600, flex: 1 }}>{r.name}</span>
+                          {blocked && <LockIcon size={11} />}
                         </button>
                       );
                     })}
@@ -879,7 +947,7 @@ function IconBtn({ title, onClick, danger, children }) {
 
 function Toggle({ on, onChange, danger }) {
   return (
-    <span role="switch" aria-checked={on} tabIndex={0} onClick={(e) => { e.preventDefault(); onChange(); }} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && onChange()}
+    <span role="switch" aria-checked={on} tabIndex={0} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onChange(); }} onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && onChange()}
       style={{ ...S.toggle, background: on ? (danger ? 'var(--danger)' : 'var(--accent)') : 'var(--bg-hover)' }}>
       <span style={{ ...S.toggleKnob, transform: on ? 'translateX(18px)' : 'translateX(0)' }} />
     </span>
@@ -921,6 +989,9 @@ function Confirm({ title, text, confirmLabel, requireText, onCancel, onConfirm, 
 }
 
 const S = {
+  orderBtn: { width: 20, height: 15, border: 'none', background: 'transparent', color: 'var(--text-low)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 },
+  roleIconPick: { width: 34, height: 34, borderRadius: 10, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-low)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  roleIconPickOn: { borderColor: 'var(--accent)', background: 'var(--accent-soft)' },
   overlay: { position: 'fixed', inset: 0, background: 'var(--scrim)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200, padding: 20 },
   shell: {
     position: 'relative', width: 1040, maxWidth: '100%', height: 700, maxHeight: '94vh', display: 'flex', overflow: 'hidden',

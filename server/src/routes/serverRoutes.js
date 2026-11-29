@@ -3,7 +3,7 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const { visibleChannels } = require('../tickets');
 const { requireAuth } = require('../auth');
-const { getEffectivePermissions, requireServerPermission } = require('../permissions');
+const { getEffectivePermissions, requireServerPermission, topRolePosition } = require('../permissions');
 const { effectiveStatus } = require('../statusUtils');
 
 const { serverRooms, sanitizeForumTags } = require('../channelx');
@@ -60,6 +60,11 @@ router.post('/', (req, res) => {
     db.prepare(
       'INSERT INTO channels (id, server_id, name, type, position, created_at) VALUES (?, ?, ?, ?, ?, ?)'
     ).run(voiceId, serverId, 'Sala de Voz', 'voice', 1, now);
+
+    // Cargos prontos pra staff (aparecem separados na lista de membros). O dono só atribui.
+    const role = db.prepare('INSERT INTO roles (id, server_id, name, color, permissions, position, hoist, icon, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)');
+    role.run(uuidv4(), serverId, 'Admin', '#F87171', JSON.stringify(['ver_canais', 'enviar_mensagens', 'criar_canais', 'gerenciar_canais', 'gerenciar_cargos', 'gerenciar_membros', 'banir_membros', 'postar_avisos', 'gerenciar_topicos', 'gerenciar_eventos', 'gerenciar_tickets', 'gerenciar_soundboard']), 2, 'bolt', now);
+    role.run(uuidv4(), serverId, 'Moderador', '#5B8CFF', JSON.stringify(['ver_canais', 'enviar_mensagens', 'banir_membros', 'postar_avisos', 'gerenciar_topicos', 'gerenciar_eventos', 'gerenciar_tickets']), 1, 'shield', now);
   });
   tx();
 
@@ -122,6 +127,10 @@ function checkModerationTarget(req, res) {
   if (targetId === req.user.id) { res.status(400).json({ error: 'Você não pode fazer isso com você mesmo' }); return null; }
   if (targetId === server.owner_id) { res.status(403).json({ error: 'Ninguém pode expulsar ou banir o dono' }); return null; }
   if (server.owner_id !== req.user.id) {
+    if (topRolePosition(server.id, targetId) >= topRolePosition(server.id, req.user.id)) {
+      res.status(403).json({ error: 'Essa pessoa está no mesmo nível ou acima de você' });
+      return null;
+    }
     const target = getEffectivePermissions(server.id, targetId);
     if (target.permissions.includes('banir_membros') || target.permissions.includes('gerenciar_servidor')) {
       res.status(403).json({ error: 'Só o dono pode expulsar ou banir outro moderador' });
@@ -250,7 +259,7 @@ router.get('/:serverId/members', (req, res) => {
   const server = db.prepare('SELECT owner_id FROM servers WHERE id = ?').get(req.params.serverId);
   const roleRows = db
     .prepare(
-      `SELECT mr.user_id, r.id, r.name, r.color, r.position
+      `SELECT mr.user_id, r.id, r.name, r.color, r.position, r.hoist, r.icon
        FROM member_roles mr JOIN roles r ON r.id = mr.role_id
        WHERE mr.server_id = ?
        ORDER BY r.position DESC`
@@ -260,7 +269,7 @@ router.get('/:serverId/members', (req, res) => {
   const rolesByUser = new Map();
   roleRows.forEach((row) => {
     if (!rolesByUser.has(row.user_id)) rolesByUser.set(row.user_id, []);
-    rolesByUser.get(row.user_id).push({ id: row.id, name: row.name, color: row.color, position: row.position });
+    rolesByUser.get(row.user_id).push({ id: row.id, name: row.name, color: row.color, position: row.position, hoist: Boolean(row.hoist), icon: row.icon });
   });
 
   const withRoles = members.map((m) => ({

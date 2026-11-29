@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { resolveAssetUrl, readVideoMeta } from '../api';
 import EmojiPicker from './emoji/EmojiPicker';
 import MediaGrid from './media/MediaGrid';
+import RoleIcon from './RoleIcon';
 import { loadEmojis, searchEmojis, withTone, getTone, pushRecent, isJumbo } from './emoji/emojiData';
 import BadgeRow from './BadgeRow';
 import { SearchIcon, SmileyIcon, EditIcon, LeaveIcon, UserPlusIcon, ImageIcon, SendIcon, PlusIcon, CheckIcon, CloseIcon } from './Icons';
@@ -35,6 +36,7 @@ export default function ChatView({
   threadTools = null, // { onStartThread(msg), onOpenThread(thread), onOpenList(), activeCount }
   composerBlock = '', // motivo pra não poder escrever (canal de avisos, tópico trancado)
   slowmode = 0, // segundos (0 = livre ou staff)
+  authorDecor = null, // (userId) => { color, iconRole } — cor/ícone do cargo mais alto, como no Discord
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [cooldownUntil, setCooldownUntil] = useState(0);
@@ -471,9 +473,10 @@ export default function ChatView({
                   <div style={styles.messageBody}>
                     {!grouped && (
                       <div style={styles.authorLine}>
-                        <span style={styles.author} className={onOpenProfile ? 'sc-clickable-author' : undefined} data-author-id={m.author_id} onClick={(e) => openAuthor(m, e)}>
+                        <span style={{ ...styles.author, ...(authorDecor?.(m.author_id)?.color ? { color: authorDecor(m.author_id).color } : {}) }} className={onOpenProfile ? 'sc-clickable-author' : undefined} data-author-id={m.author_id} onClick={(e) => openAuthor(m, e)}>
                           {authorName}
                         </span>
+                        {authorDecor?.(m.author_id)?.iconRole && <RoleIcon icon={authorDecor(m.author_id).iconRole.icon} color={authorDecor(m.author_id).iconRole.color} size={14} title={authorDecor(m.author_id).iconRole.name} />}
 
                         {m.badges?.length > 0 && <BadgeRow badges={m.badges} size={14} max={3} />}
 

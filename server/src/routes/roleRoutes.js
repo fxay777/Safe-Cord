@@ -2,13 +2,13 @@ const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const { requireAuth } = require('../auth');
-const { sanitizePermissions, parsePermissions, requireServerPermission, PERMISSIONS } = require('../permissions');
+const { sanitizePermissions, parsePermissions, requireServerPermission, PERMISSIONS, getEffectivePermissions, topRolePosition } = require('../permissions');
 
 const router = express.Router({ mergeParams: true });
 router.use(requireAuth);
 
 function serializeRole(row) {
-  return { ...row, permissions: parsePermissions(row.permissions) };
+  return { ...row, hoist: Boolean(row.hoist), permissions: parsePermissions(row.permissions) };
 }
 
 function requireMembership(req, res, next) {
@@ -30,59 +30,100 @@ router.get('/', requireMembership, (req, res) => {
   res.json({ roles: roles.map(serializeRole) });
 });
 
+const ROLE_ICONS = new Set(['shield', 'crown', 'star', 'diamond', 'rocket', 'heart', 'wand', 'game', 'music', 'sparkles', 'bug', 'ticket', 'verified', 'bolt']);
+const HEX = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
+const isOwner = (req) => db.prepare('SELECT owner_id FROM servers WHERE id = ?').get(req.params.serverId)?.owner_id === req.user.id;
+
+// Avisa todo mundo do servidor pra recarregar cargos/membros (lista lateral muda na hora)
+function broadcastRoles(req) {
+  const { serverRooms } = require('../channelx');
+  req.app.get('io')?.to(serverRooms(req.params.serverId)).emit('roles:changed', { serverId: req.params.serverId });
+}
+
+/** Não-dono só dá permissões que ele mesmo tem. */
+function checkGrant(req, perms) {
+  if (isOwner(req)) return null;
+  const mine = new Set(getEffectivePermissions(req.params.serverId, req.user.id).permissions);
+  const extra = perms.filter((p) => !mine.has(p));
+  return extra.length ? 'Você não pode dar permissões que você mesmo não tem' : null;
+}
+function aboveMe(req, role) {
+  return role.position >= topRolePosition(req.params.serverId, req.user.id);
+}
+
 router.post('/', requireServerPermission('gerenciar_cargos'), (req, res) => {
-  const { name, color, permissions } = req.body || {};
+  const { name, color, permissions, hoist, icon } = req.body || {};
   if (!name || !name.trim()) return res.status(400).json({ error: 'Nome do cargo é obrigatório' });
+  const perms = sanitizePermissions(permissions);
+  const denied = checkGrant(req, perms);
+  if (denied) return res.status(403).json({ error: denied });
+  const count = db.prepare('SELECT COUNT(*) n FROM roles WHERE server_id = ?').get(req.params.serverId).n;
+  if (count >= 100) return res.status(400).json({ error: 'No máximo 100 cargos por servidor' });
 
   const id = uuidv4();
-  const now = Date.now();
-  const maxPos = db
-    .prepare('SELECT COALESCE(MAX(position), -1) as maxPos FROM roles WHERE server_id = ?')
-    .get(req.params.serverId).maxPos;
-
-  db.prepare(
-    'INSERT INTO roles (id, server_id, name, color, permissions, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run(
-    id,
-    req.params.serverId,
-    name.trim().slice(0, 40),
-    /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(color || '') ? color : '#99AAB5',
-    JSON.stringify(sanitizePermissions(permissions)),
-    maxPos + 1,
-    now
-  );
+  // Cargo novo nasce embaixo de todos (como no Discord) — daí ninguém cria cargo acima de si
+  db.transaction(() => {
+    db.prepare('UPDATE roles SET position = position + 1 WHERE server_id = ?').run(req.params.serverId);
+    db.prepare(
+      'INSERT INTO roles (id, server_id, name, color, permissions, position, hoist, icon, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)'
+    ).run(id, req.params.serverId, name.trim().slice(0, 40), HEX.test(color || '') ? color : '#99AAB5', JSON.stringify(perms),
+      hoist ? 1 : 0, ROLE_ICONS.has(icon) ? icon : null, Date.now());
+  })();
 
   const role = db.prepare('SELECT * FROM roles WHERE id = ?').get(id);
+  broadcastRoles(req);
   res.status(201).json({ role: serializeRole(role) });
 });
 
 router.put('/:roleId', requireServerPermission('gerenciar_cargos'), (req, res) => {
   const role = db.prepare('SELECT * FROM roles WHERE id = ? AND server_id = ?').get(req.params.roleId, req.params.serverId);
   if (!role) return res.status(404).json({ error: 'Cargo não encontrado' });
+  if (aboveMe(req, role)) return res.status(403).json({ error: 'Esse cargo está acima ou no mesmo nível do seu' });
 
-  const { name, color, permissions, position } = req.body || {};
+  const { name, color, permissions, hoist, icon } = req.body || {};
   const nextName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : role.name;
-  const nextColor = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(color || '') ? color : role.color;
+  const nextColor = HEX.test(color || '') ? color : role.color;
   const nextPermissions = permissions !== undefined ? sanitizePermissions(permissions) : parsePermissions(role.permissions);
-  const nextPosition = Number.isInteger(position) ? position : role.position;
+  if (permissions !== undefined) {
+    // só checa o que está sendo ADICIONADO (tirar permissão que você não tem é ok)
+    const before = new Set(parsePermissions(role.permissions));
+    const denied = checkGrant(req, nextPermissions.filter((p) => !before.has(p)));
+    if (denied) return res.status(403).json({ error: denied });
+  }
+  const nextHoist = hoist === undefined ? role.hoist : hoist ? 1 : 0;
+  const nextIcon = icon === undefined ? role.icon : ROLE_ICONS.has(icon) ? icon : null;
 
-  db.prepare('UPDATE roles SET name = ?, color = ?, permissions = ?, position = ? WHERE id = ?').run(
-    nextName,
-    nextColor,
-    JSON.stringify(nextPermissions),
-    nextPosition,
-    role.id
-  );
+  db.prepare('UPDATE roles SET name = ?, color = ?, permissions = ?, hoist = ?, icon = ? WHERE id = ?')
+    .run(nextName, nextColor, JSON.stringify(nextPermissions), nextHoist, nextIcon, role.id);
 
   const updated = db.prepare('SELECT * FROM roles WHERE id = ?').get(role.id);
+  broadcastRoles(req);
   res.json({ role: serializeRole(updated) });
+});
+
+// Ordem dos cargos (de cima pra baixo). Não-dono só reordena os que estão abaixo do seu.
+router.put('/order/all', requireServerPermission('gerenciar_cargos'), (req, res) => {
+  const ids = Array.isArray(req.body?.roleIds) ? req.body.roleIds : null;
+  if (!ids) return res.status(400).json({ error: 'roleIds deve ser uma lista' });
+  const myTop = topRolePosition(req.params.serverId, req.user.id);
+  const manageable = db.prepare('SELECT id, position FROM roles WHERE server_id = ? AND position < ? ORDER BY position DESC').all(req.params.serverId, myTop);
+  const set = new Set(manageable.map((r) => r.id));
+  if (ids.length !== set.size || ids.some((id) => !set.has(id)) || new Set(ids).size !== ids.length) {
+    return res.status(400).json({ error: 'Mande exatamente os cargos que você pode mexer' });
+  }
+  const slots = manageable.map((r) => r.position); // mesmas posições, outra ordem → ninguém sobe acima de você
+  db.transaction(() => ids.forEach((id, i) => db.prepare('UPDATE roles SET position = ? WHERE id = ?').run(slots[i], id)))();
+  broadcastRoles(req);
+  res.json({ roles: db.prepare('SELECT * FROM roles WHERE server_id = ? ORDER BY position DESC').all(req.params.serverId).map(serializeRole) });
 });
 
 router.delete('/:roleId', requireServerPermission('gerenciar_cargos'), (req, res) => {
   const role = db.prepare('SELECT * FROM roles WHERE id = ? AND server_id = ?').get(req.params.roleId, req.params.serverId);
   if (!role) return res.status(404).json({ error: 'Cargo não encontrado' });
+  if (aboveMe(req, role)) return res.status(403).json({ error: 'Esse cargo está acima ou no mesmo nível do seu' });
 
   db.prepare('DELETE FROM roles WHERE id = ?').run(role.id); // member_roles cai junto via ON DELETE CASCADE
+  broadcastRoles(req);
   res.json({ ok: true });
 });
 
@@ -92,25 +133,32 @@ router.put('/members/:userId', requireServerPermission('gerenciar_membros'), (re
   if (!Array.isArray(roleIds)) return res.status(400).json({ error: 'roleIds deve ser uma lista' });
 
   const serverId = req.params.serverId;
-  const isTargetMember = db
-    .prepare('SELECT 1 FROM server_members WHERE server_id = ? AND user_id = ?')
-    .get(serverId, req.params.userId);
+  const targetId = req.params.userId;
+  const isTargetMember = db.prepare('SELECT 1 FROM server_members WHERE server_id = ? AND user_id = ?').get(serverId, targetId);
   if (!isTargetMember) return res.status(404).json({ error: 'Membro não encontrado neste servidor' });
 
+  const myTop = topRolePosition(serverId, req.user.id);
+  const owner = myTop === Infinity;
+  if (!owner && targetId !== req.user.id && topRolePosition(serverId, targetId) >= myTop) {
+    return res.status(403).json({ error: 'Essa pessoa está no mesmo nível ou acima de você' });
+  }
+
   // Garante que todo roleId pertence mesmo a esse servidor (evita atribuir cargo de outro server)
-  const validRoleIds = new Set(
-    db.prepare('SELECT id FROM roles WHERE server_id = ?').all(serverId).map((r) => r.id)
-  );
-  const safeRoleIds = [...new Set(roleIds)].filter((id) => validRoleIds.has(id));
+  const all = new Map(db.prepare('SELECT id, position FROM roles WHERE server_id = ?').all(serverId).map((r) => [r.id, r.position]));
+  const wanted = new Set([...new Set(roleIds)].filter((id) => all.has(id)));
+  const current = new Set(db.prepare('SELECT role_id FROM member_roles WHERE server_id = ? AND user_id = ?').all(serverId, targetId).map((r) => r.role_id));
+  const changed = [...wanted].filter((id) => !current.has(id)).concat([...current].filter((id) => !wanted.has(id)));
+  if (!owner && changed.some((id) => all.get(id) >= myTop)) {
+    return res.status(403).json({ error: 'Você só dá ou tira cargos que estão abaixo do seu' });
+  }
 
-  const tx = db.transaction(() => {
-    db.prepare('DELETE FROM member_roles WHERE server_id = ? AND user_id = ?').run(serverId, req.params.userId);
+  db.transaction(() => {
+    db.prepare('DELETE FROM member_roles WHERE server_id = ? AND user_id = ?').run(serverId, targetId);
     const insert = db.prepare('INSERT INTO member_roles (server_id, user_id, role_id) VALUES (?, ?, ?)');
-    safeRoleIds.forEach((roleId) => insert.run(serverId, req.params.userId, roleId));
-  });
-  tx();
-
-  res.json({ roleIds: safeRoleIds });
+    wanted.forEach((roleId) => insert.run(serverId, targetId, roleId));
+  })();
+  broadcastRoles(req);
+  res.json({ roleIds: [...wanted] });
 });
 
 module.exports = router;

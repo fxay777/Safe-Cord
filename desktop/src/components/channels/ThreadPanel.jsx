@@ -10,13 +10,13 @@ import { timeAgo, displayName } from './util';
  *  - draft:  criando tópico a partir de uma mensagem (ou do zero)
  *  - thread: conversa dentro do tópico (reusa o ChatView)
  */
-export default function ThreadPanel({ api, socket, me, panel, parent, can, onClose, onOpen, onBack, onUploadAttachment, onOpenProfile, onNotice }) {
+export default function ThreadPanel({ api, socket, me, panel, parent, can, authorDecor, onClose, onOpen, onBack, onUploadAttachment, onOpenProfile, onNotice }) {
   return (
     <aside style={st.panel} data-thread-panel={panel.mode}>
       {panel.mode === 'list' && <ThreadList api={api} socket={socket} parent={parent} onClose={onClose} onOpen={onOpen} onNew={() => onOpen({ draft: true })} />}
       {panel.mode === 'draft' && <ThreadDraft api={api} parent={parent} message={panel.message} onClose={onClose} onCreated={onOpen} onNotice={onNotice} onBack={onBack} />}
       {panel.mode === 'thread' && (
-        <ThreadConversation key={panel.thread.id} api={api} socket={socket} me={me} thread={panel.thread} parent={parent} can={can}
+        <ThreadConversation key={panel.thread.id} api={api} socket={socket} me={me} thread={panel.thread} parent={parent} can={can} authorDecor={authorDecor}
           onClose={onClose} onBack={onBack} onUploadAttachment={onUploadAttachment} onOpenProfile={onOpenProfile} onNotice={onNotice} />
       )}
     </aside>
@@ -129,7 +129,7 @@ function ThreadDraft({ api, parent, message, onClose, onCreated, onNotice, onBac
   );
 }
 
-function ThreadConversation({ api, socket, me, thread: initial, parent, can, onClose, onBack, onUploadAttachment, onOpenProfile, onNotice }) {
+function ThreadConversation({ api, socket, me, thread: initial, parent, can, authorDecor, onClose, onBack, onUploadAttachment, onOpenProfile, onNotice }) {
   const [thread, setThread] = useState(initial);
   const [messages, setMessages] = useState(null);
   const [typing, setTyping] = useState([]);
@@ -222,6 +222,7 @@ function ThreadConversation({ api, socket, me, thread: initial, parent, can, onC
         {messages === null ? <div style={st.empty}>Carregando…</div> : (
           <ChatView
             compact
+            authorDecor={authorDecor}
             channel={channelForChat}
             messages={messages}
             onSend={(content, attachments) => socket.emit('message:send', { channelId: thread.id, content, attachments })}

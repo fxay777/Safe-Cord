@@ -9,6 +9,7 @@ import AuthScreen from './components/AuthScreen';
 import ServerRail from './components/ServerRail';
 import ChannelSidebar from './components/ChannelSidebar';
 import ChatView from './components/ChatView';
+import { nameColorOf, iconRoleOf } from './components/RoleIcon';
 import ForumView from './components/channels/ForumView';
 import ThreadPanel from './components/channels/ThreadPanel';
 import EventsModal from './components/channels/EventsModal';
@@ -467,6 +468,12 @@ export default function App() {
     return { isOwner: false, permissions: [...set] };
   }, [activeServer, user, members, roles]);
 
+  // Cor e ícone do nome no chat = cargo mais alto (igual à lista de membros)
+  const authorDecor = useMemo(() => {
+    const map = new Map(members.map((m) => [m.id, { color: nameColorOf(m.roles), iconRole: iconRoleOf(m.roles) }]));
+    return (id) => map.get(id) || null;
+  }, [members]);
+
   const can = useCallback((key) => Boolean(myPermissions?.isOwner || myPermissions?.permissions?.includes(key)), [myPermissions]);
 
   // Eventos do servidor aberto
@@ -528,6 +535,8 @@ export default function App() {
       });
     };
     const onEventStarting = (payload) => setEventToast(payload);
+    const onRolesChanged = ({ serverId }) => { if (sameServer(serverId)) loadServerExtras(); };
+    socket.on('roles:changed', onRolesChanged);
     socket.on('channel:created', onCreated);
     socket.on('channel:deleted', onDeleted);
     socket.on('categories:changed', onCategories);
@@ -547,6 +556,7 @@ export default function App() {
       socket.off('thread:deleted', onThreadDeleted);
       socket.off('event:updated', onEvent);
       socket.off('event:starting', onEventStarting);
+      socket.off('roles:changed', onRolesChanged);
     };
   }, [socket, activeServerId, activeChannel?.id, refreshThreadCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -998,6 +1008,7 @@ export default function App() {
               } : null}
               composerBlock={activeChannel?.type === 'announcement' && !can('postar_avisos') ? 'Canal de avisos — só quem tem permissão posta aqui. Pra comentar, abra um tópico na mensagem.' : ''}
               slowmode={can('gerenciar_canais') || can('gerenciar_topicos') ? 0 : activeChannel?.slowmode || 0}
+              authorDecor={authorDecor}
               channel={activeChannel}
               messages={messages}
               onSend={sendMessage}
@@ -1037,6 +1048,7 @@ export default function App() {
               panel={rightPanel}
               parent={activeChannel}
               can={can}
+              authorDecor={authorDecor}
               onClose={() => setRightPanel(null)}
               onBack={rightPanel.mode !== 'list' && activeChannel.type !== 'forum' ? () => setRightPanel({ mode: 'list', parentId: activeChannel.id }) : undefined}
               onOpen={(t) => setRightPanel(t?.draft ? { mode: 'draft', parentId: activeChannel.id } : { mode: 'thread', parentId: activeChannel.id, thread: t })}
