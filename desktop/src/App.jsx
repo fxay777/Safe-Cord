@@ -9,6 +9,9 @@ import AuthScreen from './components/AuthScreen';
 import ServerRail from './components/ServerRail';
 import ChannelSidebar from './components/ChannelSidebar';
 import ChatView from './components/ChatView';
+import ForumView from './components/channels/ForumView';
+import ThreadPanel from './components/channels/ThreadPanel';
+import EventsModal from './components/channels/EventsModal';
 import MemberList from './components/MemberList';
 import ScreenShareViewer from './components/ScreenShareViewer';
 import ScreenSharePicker from './components/ScreenSharePicker';
@@ -42,6 +45,12 @@ export default function App() {
   const [profileTarget, setProfileTarget] = useState(null); // cartão de perfil de alguém aberto
   const closeProfileViewer = useCallback(() => setProfileTarget(null), []);
   const [notice, setNotice] = useState(null); // aviso rápido no rodapé (ex.: você foi expulso)
+  const [rightPanel, setRightPanel] = useState(null); // null | {mode:'list'|'draft'|'thread', parentId, thread?, message?}
+  const [threadCount, setThreadCount] = useState(0); // tópicos ativos no canal aberto
+  const [serverEvents, setServerEvents] = useState([]);
+  const [canManageEvents, setCanManageEvents] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [eventToast, setEventToast] = useState(null);
   const [typingUsers, setTypingUsers] = useState([]);
   const [voiceChannelId, setVoiceChannelId] = useState(null);
   const [categories, setCategories] = useState([]);
@@ -406,7 +415,8 @@ export default function App() {
   // automaticamente — só age enquanto nenhum canal estiver selecionado.
   useEffect(() => {
     if (!activeServer || activeChannel || !socket) return;
-    const firstTextChannel = activeServer.channels?.find((c) => c.type === 'text');
+    const firstTextChannel = activeServer.channels?.find((c) => c.type === 'text')
+      || activeServer.channels?.find((c) => c.type === 'announcement' || c.type === 'forum');
     if (!firstTextChannel) return;
     setActiveChannel(firstTextChannel);
     setUnreadByChannel((prev) => ({ ...prev, [firstTextChannel.id]: 0 }));
@@ -457,10 +467,94 @@ export default function App() {
     return { isOwner: false, permissions: [...set] };
   }, [activeServer, user, members, roles]);
 
+  const can = useCallback((key) => Boolean(myPermissions?.isOwner || myPermissions?.permissions?.includes(key)), [myPermissions]);
+
+  // Eventos do servidor aberto
+  const loadEvents = useCallback(async () => {
+    if (!activeServerId) { setServerEvents([]); return; }
+    try {
+      const { data } = await api.get(`/servers/${activeServerId}/events`);
+      setServerEvents(data.events); setCanManageEvents(data.canManage);
+    } catch { setServerEvents([]); }
+  }, [api, activeServerId]);
+  useEffect(() => { loadEvents(); }, [loadEvents]);
+
+  // Quantos tópicos ativos o canal aberto tem (número no botão do cabeçalho)
+  const refreshThreadCount = useCallback(() => {
+    if (!activeChannel || !['text', 'announcement'].includes(activeChannel.type) || activeChannel.ticket_id) { setThreadCount(0); return; }
+    api.get(`/channels/${activeChannel.id}/threads`).then(({ data }) => setThreadCount(data.counts?.active || 0)).catch(() => setThreadCount(0));
+  }, [api, activeChannel?.id, activeChannel?.type]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { refreshThreadCount(); }, [refreshThreadCount]);
+  // Trocou de canal/servidor: fecha o painel de tópico (a não ser que seja do canal novo)
+  useEffect(() => {
+    setRightPanel((p) => (p && p.parentId === activeChannel?.id ? p : null));
+  }, [activeChannel?.id]);
+
+  useEffect(() => {
+    if (!socket) return undefined;
+    const sameServer = (serverId) => serverId === activeServerId;
+    const onCreated = ({ serverId, channel }) => setServers((prev) => prev.map((sv) => (sv.id === serverId && !sv.channels.some((c) => c.id === channel.id) ? { ...sv, channels: [...sv.channels, channel] } : sv)));
+    const onDeleted = ({ serverId, channelId }) => {
+      setServers((prev) => prev.map((sv) => (sv.id === serverId ? { ...sv, channels: sv.channels.filter((c) => c.id !== channelId) } : sv)));
+      setActiveChannel((prev) => {
+        if (prev?.id !== channelId) return prev;
+        setNotice('Esse canal foi excluído');
+        setMessages([]);
+        return null;
+      });
+    };
+    const onCategories = ({ serverId, categories: cats }) => { if (sameServer(serverId)) setCategories(cats); };
+    const onLayout = ({ serverId, categories: cats, channels }) => {
+      const pos = new Map(channels.map((c) => [c.id, c]));
+      setServers((prev) => prev.map((sv) => (sv.id === serverId ? { ...sv, channels: sv.channels.map((c) => (pos.has(c.id) ? { ...c, position: pos.get(c.id).position, category_id: pos.get(c.id).category_id } : c)) } : sv)));
+      if (sameServer(serverId)) setCategories(cats);
+    };
+    // Cartão "Tópico · N respostas" nas mensagens + contador do cabeçalho
+    const onThread = ({ parentId, thread }) => {
+      if (thread?.starter_message_id) setMessages((prev) => prev.map((m) => (m.id === thread.starter_message_id ? { ...m, thread } : m)));
+      if (parentId === activeChannel?.id) refreshThreadCount();
+    };
+    const onThreadDeleted = ({ parentId, threadId }) => {
+      setMessages((prev) => prev.map((m) => (m.thread?.id === threadId ? { ...m, thread: undefined } : m)));
+      if (parentId === activeChannel?.id) refreshThreadCount();
+    };
+    const onEvent = ({ serverId, event }) => {
+      if (!sameServer(serverId)) return;
+      setServerEvents((prev) => {
+        const old = prev.find((e) => e.id === event.id);
+        const merged = { ...event, interested: old ? old.interested : false };
+        if (['canceled'].includes(event.status)) return prev.filter((e) => e.id !== event.id);
+        return old ? prev.map((e) => (e.id === event.id ? merged : e)) : [...prev, merged].sort((a, b) => a.starts_at - b.starts_at);
+      });
+    };
+    const onEventStarting = (payload) => setEventToast(payload);
+    socket.on('channel:created', onCreated);
+    socket.on('channel:deleted', onDeleted);
+    socket.on('categories:changed', onCategories);
+    socket.on('server:layout', onLayout);
+    socket.on('thread:created', onThread);
+    socket.on('thread:updated', onThread);
+    socket.on('thread:deleted', onThreadDeleted);
+    socket.on('event:updated', onEvent);
+    socket.on('event:starting', onEventStarting);
+    return () => {
+      socket.off('channel:created', onCreated);
+      socket.off('channel:deleted', onDeleted);
+      socket.off('categories:changed', onCategories);
+      socket.off('server:layout', onLayout);
+      socket.off('thread:created', onThread);
+      socket.off('thread:updated', onThread);
+      socket.off('thread:deleted', onThreadDeleted);
+      socket.off('event:updated', onEvent);
+      socket.off('event:starting', onEventStarting);
+    };
+  }, [socket, activeServerId, activeChannel?.id, refreshThreadCount]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Recebe mensagens em tempo real
   useEffect(() => {
     if (!socket) return;
     const onMsg = (msg) => {
+      if (msg.parentId) return; // mensagem de tópico/post: o painel do tópico cuida
       const isOpen = view === 'server' && msg.channelId === activeChannel?.id;
       setMessages((prev) => (isOpen ? [...prev, msg] : prev));
       // Se o canal não está aberto na tela agora, acumula um "não lida" nele
@@ -468,7 +562,8 @@ export default function App() {
         setUnreadByChannel((prev) => ({ ...prev, [msg.channelId]: (prev[msg.channelId] || 0) + 1 }));
       }
     };
-    const onTyping = ({ username }) => {
+    const onTyping = ({ channelId, username }) => {
+      if (channelId && channelId !== activeChannel?.id) return; // digitando num tópico, não no canal
       setTypingUsers((prev) => (prev.includes(username) ? prev : [...prev, username]));
       setTimeout(() => setTypingUsers((prev) => prev.filter((u) => u !== username)), 3000);
     };
@@ -597,6 +692,7 @@ export default function App() {
     setMessages([]);
     setUnreadByChannel((prev) => ({ ...prev, [channel.id]: 0 })); // abriu o canal = leu tudo
     socket.emit('channel:join', channel.id);
+    if (channel.type === 'forum') return; // fórum mostra a lista de posts, não mensagens
     const { data } = await api.get(`/messages/${channel.id}`);
     setMessages(data.messages);
   }
@@ -657,8 +753,24 @@ export default function App() {
   async function handleCreateChannel(name, type, categoryId) {
     const { data } = await api.post(`/servers/${activeServerId}/channels`, { name, type, category_id: categoryId });
     setServers((prev) =>
-      prev.map((s) => (s.id === activeServerId ? { ...s, channels: [...s.channels, data.channel] } : s))
+      // O servidor também avisa por socket (channel:created) — não duplica
+      prev.map((s) => (s.id === activeServerId && !s.channels.some((c) => c.id === data.channel.id) ? { ...s, channels: [...s.channels, data.channel] } : s))
     );
+  }
+
+  // Arrastar e soltar canais/categorias: aplica na hora e salva; se o servidor recusar, recarrega
+  async function handleReorder(layout) {
+    const pos = new Map(layout.channels.map((c, i) => [c.id, { position: i, category_id: c.category_id }]));
+    setServers((prev) => prev.map((sv) => (sv.id === activeServerId
+      ? { ...sv, channels: sv.channels.map((c) => (pos.has(c.id) ? { ...c, ...pos.get(c.id) } : c)) }
+      : sv)));
+    setCategories((prev) => prev.map((c) => ({ ...c, position: layout.categories.indexOf(c.id) })));
+    try {
+      await api.put(`/servers/${activeServerId}/layout`, layout);
+    } catch (err) {
+      setNotice(err?.response?.data?.error || 'Não deu pra reorganizar');
+      loadServers(); loadServerExtras();
+    }
   }
 
   async function handleUpdateChannelTopic(channelId, topic) {
@@ -850,6 +962,9 @@ export default function App() {
               onUploadServerImage={handleUploadServerImage}
               onRemoveServerImage={handleRemoveServerImage}
               onOpenServerSettings={(section) => setServerSettingsSection(section || 'overview')}
+              onReorder={handleReorder}
+              events={serverEvents}
+              onOpenEvents={() => setEventsOpen(true)}
             />
 
             {voice.connecting && !voice.connected && (
@@ -861,7 +976,28 @@ export default function App() {
           </div>
 
           <div style={styles.mainChatArea}>
+            {activeChannel?.type === 'forum' ? (
+              <ForumView
+                key={activeChannel.id}
+                api={api}
+                socket={socket}
+                channel={activeChannel}
+                can={can}
+                openThreadId={rightPanel?.thread?.id}
+                onOpenPost={(t) => setRightPanel({ mode: 'thread', parentId: activeChannel.id, thread: t })}
+                onUploadAttachment={(file, opts) => uploadMessageAttachment(api, file, opts)}
+                onNotice={setNotice}
+              />
+            ) : (
             <ChatView
+              threadTools={activeChannel && ['text', 'announcement'].includes(activeChannel.type) && !activeChannel.ticket_id ? {
+                onStartThread: (m) => setRightPanel({ mode: 'draft', parentId: activeChannel.id, message: m }),
+                onOpenThread: (t) => setRightPanel({ mode: 'thread', parentId: activeChannel.id, thread: t }),
+                onOpenList: () => setRightPanel((p) => (p?.mode === 'list' ? null : { mode: 'list', parentId: activeChannel.id })),
+                activeCount: threadCount,
+              } : null}
+              composerBlock={activeChannel?.type === 'announcement' && !can('postar_avisos') ? 'Canal de avisos — só quem tem permissão posta aqui. Pra comentar, abra um tópico na mensagem.' : ''}
+              slowmode={can('gerenciar_canais') || can('gerenciar_topicos') ? 0 : activeChannel?.slowmode || 0}
               channel={activeChannel}
               messages={messages}
               onSend={sendMessage}
@@ -890,9 +1026,27 @@ export default function App() {
                 },
               }}
             />
+            )}
           </div>
 
-          <MemberList members={members} ownerId={activeServer?.owner_id} onOpenProfile={openServerProfile} />
+          {rightPanel && activeChannel ? (
+            <ThreadPanel
+              api={api}
+              socket={socket}
+              me={user}
+              panel={rightPanel}
+              parent={activeChannel}
+              can={can}
+              onClose={() => setRightPanel(null)}
+              onBack={rightPanel.mode !== 'list' && activeChannel.type !== 'forum' ? () => setRightPanel({ mode: 'list', parentId: activeChannel.id }) : undefined}
+              onOpen={(t) => setRightPanel(t?.draft ? { mode: 'draft', parentId: activeChannel.id } : { mode: 'thread', parentId: activeChannel.id, thread: t })}
+              onUploadAttachment={(file, opts) => uploadMessageAttachment(api, file, opts)}
+              onOpenProfile={openServerProfile}
+              onNotice={setNotice}
+            />
+          ) : (
+            <MemberList members={members} ownerId={activeServer?.owner_id} onOpenProfile={openServerProfile} />
+          )}
         </ErrorBoundary>
       )}
 
@@ -931,6 +1085,44 @@ export default function App() {
             selectChannel(ch);
           }}
         />
+      )}
+
+      {eventsOpen && activeServer && (
+        <EventsModal
+          api={api}
+          server={activeServer}
+          events={serverEvents}
+          canManage={canManageEvents}
+          voiceChannels={activeServer.channels.filter((c) => c.type === 'voice')}
+          onClose={() => setEventsOpen(false)}
+          onChanged={(ev) => setServerEvents((prev) => (ev.status === 'canceled' ? prev.filter((e) => e.id !== ev.id) : prev.some((e) => e.id === ev.id) ? prev.map((e) => (e.id === ev.id ? ev : e)) : [...prev, ev].sort((a, b) => a.starts_at - b.starts_at)))}
+          onJoinVoice={(channelId) => { const ch = activeServer.channels.find((c) => c.id === channelId); setEventsOpen(false); if (ch) selectChannel(ch); }}
+          onNotice={setNotice}
+        />
+      )}
+
+      {eventToast && (
+        <div style={styles.eventToast} role="status" data-event-toast>
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: '#34D399', letterSpacing: 0.3 }}>EVENTO COMEÇANDO</div>
+          <div style={{ fontSize: 15, fontWeight: 800, marginTop: 3 }}>{eventToast.event.title}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-low)', marginTop: 2 }}>
+            {eventToast.serverName}{eventToast.event.channel ? ` · ${eventToast.event.channel.name}` : eventToast.event.location ? ` · ${eventToast.event.location}` : ''}
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            {eventToast.event.channel && (
+              <button type="button" style={styles.eventToastBtn} onClick={async () => {
+                const t = eventToast; setEventToast(null);
+                const srv = servers.find((x) => x.id === t.serverId);
+                const ch = srv?.channels.find((c) => c.id === t.event.channel.id);
+                if (!srv || !ch) return;
+                setActiveServerId(srv.id); setView('server');
+                const ok = await joinVoiceRoom(ch.id, ch.name);
+                if (!ok && voice.error) setNotice(voice.error);
+              }}>Entrar na call</button>
+            )}
+            <button type="button" style={styles.eventToastGhost} onClick={() => setEventToast(null)}>Fechar</button>
+          </div>
+        </div>
       )}
 
       {notice && (
@@ -1012,6 +1204,9 @@ export default function App() {
 const styles = {
   // Layout "flutuante" no estilo Stoat: a barra de servidores fica direto na moldura e
   // cada coluna vira um painel arredondado, com um respiro entre eles.
+  eventToast: { position: 'fixed', right: 22, bottom: 22, zIndex: 500, width: 300, padding: '14px 16px', borderRadius: 16, background: 'var(--bg-surface)', border: '1px solid #34D399', color: 'var(--text-hi)', boxShadow: '0 18px 50px rgba(0,0,0,0.45)', animation: 'scFadeIn 160ms ease-out' },
+  eventToastBtn: { flex: 1, padding: '8px 10px', borderRadius: 10, border: 'none', background: '#34D399', color: '#05210F', fontWeight: 800, fontSize: 13, cursor: 'pointer' },
+  eventToastGhost: { padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-hi)', fontSize: 13, cursor: 'pointer' },
   notice: {
     position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 300, cursor: 'pointer',
     background: 'var(--text-hi)', color: 'var(--bg-surface)', fontSize: 13.5, fontWeight: 600,

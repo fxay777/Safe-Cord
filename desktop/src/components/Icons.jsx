@@ -818,3 +818,25 @@ export function ChevronRightIcon({ size = 16, ...props }) {
 export function PlayIcon({ size = 16, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" {...props}><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z" fill="currentColor" /></svg>;
 }
+
+export function MegaphoneIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M3.5 10.2v3.6a1.2 1.2 0 0 0 1.2 1.2H7l8.6 4.3a.9.9 0 0 0 1.3-.8V5.5a.9.9 0 0 0-1.3-.8L7 9H4.7a1.2 1.2 0 0 0-1.2 1.2Z" {...stroke} /><path d="M7 15l1.2 4.3a1 1 0 0 0 1 .7h1.1M20 9.5a3.5 3.5 0 0 1 0 5" {...stroke} /></svg>;
+}
+export function ForumIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M4 5.8A1.8 1.8 0 0 1 5.8 4h8.4A1.8 1.8 0 0 1 16 5.8v5.4a1.8 1.8 0 0 1-1.8 1.8H9l-3.5 2.8V13H5.8A1.8 1.8 0 0 1 4 11.2Z" {...stroke} /><path d="M19 8.5h.2A1.8 1.8 0 0 1 21 10.3v5.4a1.8 1.8 0 0 1-1.8 1.8h-.7v2.7L15 17.5h-4.2A1.8 1.8 0 0 1 9 15.7V15.5" {...stroke} /></svg>;
+}
+export function ThreadIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M5 4v9.5A3.5 3.5 0 0 0 8.5 17H19" {...stroke} /><path d="m15.5 13.5 3.5 3.5-3.5 3.5M5 8.5h7" {...stroke} /></svg>;
+}
+export function CalendarIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><rect x="3.5" y="5" width="17" height="15.5" rx="3" {...stroke} /><path d="M3.5 10h17M8 3v4M16 3v4" {...stroke} /><path d="M8 14h2M14 14h2M8 17h2" {...stroke} /></svg>;
+}
+export function GripIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...props}>{[[9, 6], [15, 6], [9, 12], [15, 12], [9, 18], [15, 18]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.6" fill="currentColor" />)}</svg>;
+}
+export function PinIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M14.5 3.5 20.5 9.5l-2.6.9-3.6 3.6.4 4.3-1.4 1.4-4-4L5 20l-.9-.9 4.3-4.3-4-4 1.4-1.4 4.3.4 3.6-3.6Z" {...stroke} /></svg>;
+}
+export function ArchiveIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><rect x="3.5" y="4" width="17" height="4.5" rx="1.4" {...stroke} /><path d="M5 8.5v9.7A1.8 1.8 0 0 0 6.8 20h10.4a1.8 1.8 0 0 0 1.8-1.8V8.5M10 12.5h4" {...stroke} /></svg>;
+}

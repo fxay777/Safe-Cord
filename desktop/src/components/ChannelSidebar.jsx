@@ -1,9 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import UserBar from './UserBar';
 import VoiceBar from './VoiceBar';
-import { TrashIcon, SpeakerIcon, GearIcon, CheckIcon, HashIcon, ChevronDownIcon, UserPlusIcon, ImageIcon, PlusIcon, UsersIcon, TicketIcon, LockIcon } from './Icons';
+import { TrashIcon, SpeakerIcon, GearIcon, CheckIcon, HashIcon, ChevronDownIcon, UserPlusIcon, ImageIcon, PlusIcon, UsersIcon, TicketIcon, LockIcon, MegaphoneIcon, ForumIcon, CalendarIcon, ClockIcon } from './Icons';
 import SafeCordMark from './SafeCordMark';
 import { resolveAssetUrl } from '../api';
+
+const CHANNEL_TYPES = [
+  { id: 'text', label: 'Texto', hint: 'Conversa do dia a dia', icon: <HashIcon size={13} /> },
+  { id: 'voice', label: 'Voz', hint: 'Call, tela e sons', icon: <SpeakerIcon size={13} /> },
+  { id: 'announcement', label: 'Avisos', hint: 'Só a staff posta', icon: <MegaphoneIcon size={13} /> },
+  { id: 'forum', label: 'Fórum', hint: 'Posts com etiquetas', icon: <ForumIcon size={13} /> },
+];
+const channelIcon = (c) => (c.type === 'voice' ? <SpeakerIcon size={15} /> : c.ticket ? <TicketIcon size={15} /> : c.type === 'announcement' ? <MegaphoneIcon size={15} /> : c.type === 'forum' ? <ForumIcon size={15} /> : <HashIcon size={15} />);
 
 function NewChannelForm({ name, setName, type, setType, onConfirm, onCancel, error }) {
   return (
@@ -16,11 +24,13 @@ function NewChannelForm({ name, setName, type, setType, onConfirm, onCancel, err
         placeholder="nome-do-canal"
         style={styles.newChannelInput}
       />
-      <div style={styles.newChannelTypeRow}>
-        <button type="button" style={styles.typeToggle(type === 'text')} onClick={() => setType('text')}># Texto</button>
-        <button type="button" style={styles.typeToggle(type === 'voice')} onClick={() => setType('voice')}>
-          <SpeakerIcon size={13} /> Voz
-        </button>
+      <div style={styles.newChannelTypeGrid}>
+        {CHANNEL_TYPES.map((t) => (
+          <button key={t.id} type="button" style={styles.typeCard(type === t.id)} onClick={() => setType(t.id)} title={t.hint} data-new-channel-type={t.id}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 750 }}>{t.icon} {t.label}</span>
+            <span style={styles.typeHint}>{t.hint}</span>
+          </button>
+        ))}
       </div>
       {error && <div style={styles.newChannelError}>{error}</div>}
       <div style={styles.newChannelActions}>
@@ -84,7 +94,13 @@ export default function ChannelSidebar({
   onUploadServerImage,
   onRemoveServerImage,
   onOpenServerSettings,
+  onReorder, // ({ categories: [ids], channels: [{id, category_id}] }) — arrastar e soltar
+  events = [], // eventos do servidor (pra mostrar o atalho com contagem)
+  onOpenEvents,
 }) {
+  const [drag, setDrag] = useState(null); // { kind: 'channel'|'category', id }
+  const [dropAt, setDropAt] = useState(null); // { kind, id, pos: 'before'|'after'|'into' }
+  const [confirmDel, setConfirmDel] = useState(null);
   const [collapsedCategories, setCollapsedCategories] = useState(() => new Set());
   const [newChannelFor, setNewChannelFor] = useState(null); // null | 'root' | categoryId
   const [newChannelName, setNewChannelName] = useState('');
@@ -127,6 +143,42 @@ export default function ChannelSidebar({
       return next;
     });
   }
+
+  const canDrag = Boolean(onReorder && canDeleteChannels);
+
+  // Monta a nova organização completa e manda de uma vez (o servidor valida tudo)
+  function finishDrop(target) {
+    const from = drag;
+    setDrag(null); setDropAt(null);
+    if (!from || !target || from.id === target.id) return;
+    const groups = [{ id: null, list: uncategorized.map((c) => c.id) }, ...sortedCategories.map((cat) => ({ id: cat.id, list: (channelsByCategory.get(cat.id) || []).map((c) => c.id) }))];
+    let catOrder = sortedCategories.map((c) => c.id);
+    if (from.kind === 'channel') {
+      groups.forEach((g) => { g.list = g.list.filter((id) => id !== from.id); });
+      if (target.kind === 'category') {
+        groups.find((g) => g.id === target.id)?.list.push(from.id);
+      } else {
+        const g = groups.find((x) => x.list.includes(target.id));
+        if (!g) return;
+        const i = g.list.indexOf(target.id) + (target.pos === 'after' ? 1 : 0);
+        g.list.splice(i, 0, from.id);
+      }
+    } else {
+      if (target.kind !== 'category') return;
+      catOrder = catOrder.filter((id) => id !== from.id);
+      const i = catOrder.indexOf(target.id) + (target.pos === 'after' ? 1 : 0);
+      catOrder.splice(i, 0, from.id);
+    }
+    const byId = new Map(groups.map((g) => [g.id, g.list]));
+    const channels = [
+      ...(byId.get(null) || []).map((id) => ({ id, category_id: null })),
+      ...catOrder.flatMap((cid) => (byId.get(cid) || []).map((id) => ({ id, category_id: cid }))),
+    ];
+    onReorder({ categories: catOrder, channels });
+  }
+
+  const liveEvents = events.filter((e) => e.status === 'active');
+  const upcoming = events.filter((e) => e.status === 'scheduled');
 
   function openNewChannelForm(target) {
     setNewChannelFor(target);
@@ -171,15 +223,31 @@ export default function ChannelSidebar({
     const peopleHere = isVoice ? (voicePresence[c.id] || []) : [];
     return (
       <React.Fragment key={c.id}>
-        <div style={styles.channelRow(isActive)} className={isActive ? "sc-channel-row sc-active" : "sc-channel-row"}>
+        <div
+          style={styles.channelRow(isActive)}
+          className={`${isActive ? 'sc-channel-row sc-active' : 'sc-channel-row'}${dropAt?.kind === 'channel' && dropAt.id === c.id ? ` sc-drop-${dropAt.pos}` : ''}`}
+          draggable={canDrag}
+          onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id); setDrag({ kind: 'channel', id: c.id }); }}
+          onDragEnd={() => { setDrag(null); setDropAt(null); }}
+          onDragOver={(e) => {
+            if (drag?.kind !== 'channel' || drag.id === c.id) return;
+            e.preventDefault();
+            const r = e.currentTarget.getBoundingClientRect();
+            const pos = e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+            if (dropAt?.id !== c.id || dropAt.pos !== pos) setDropAt({ kind: 'channel', id: c.id, pos });
+          }}
+          onDrop={(e) => { e.preventDefault(); finishDrop({ kind: 'channel', id: c.id, pos: dropAt?.pos || 'after' }); }}
+          data-drag-channel={c.id}
+        >
           <button
             onClick={() => onSelectChannel(c)}
             style={{ ...styles.channelBtn(isActive, unread > 0), ...(c.ticket?.status === 'closed' && !isActive ? { opacity: 0.55 } : {}) }}
             title={c.ticket ? `Ticket #${String(c.ticket.number).padStart(4, '0')} · ${c.ticket.option_label}${c.ticket.status === 'closed' ? ' (fechado)' : ''}` : undefined}
             data-channel-id={c.id}
           >
-            <span style={styles.hash}>{isVoice ? <SpeakerIcon size={15} /> : c.ticket ? <TicketIcon size={15} /> : <HashIcon size={15} />}</span>
+            <span style={styles.hash}>{channelIcon(c)}</span>
             <span style={styles.channelName}>{c.name}</span>
+            {c.slowmode > 0 && <ClockIcon size={12} style={{ flexShrink: 0, opacity: 0.55 }} title="Modo lento" />}
             {c.ticket?.status === 'closed' && <LockIcon size={12} style={{ flexShrink: 0, opacity: 0.8 }} />}
             {unread > 0 && !isActive && (
               <span style={styles.channelUnreadBadge}>{unread > 99 ? '99+' : unread}</span>
@@ -198,15 +266,21 @@ export default function ChannelSidebar({
               {inviteCopied ? <CheckIcon size={14} /> : <UserPlusIcon size={15} />}
             </button>
           ) : canDeleteChannels ? (
-            <button
-              type="button"
-              className="sc-channel-delete"
-              style={styles.channelInlineBtn(false)}
-              title="Excluir canal"
-              onClick={(e) => handleDeleteChannel(c.id, e)}
-            >
-              <TrashIcon size={13} />
-            </button>
+            confirmDel === c.id ? (
+              <button type="button" style={styles.confirmDelBtn} title="Clique de novo pra excluir de vez" onClick={(e) => { setConfirmDel(null); handleDeleteChannel(c.id, e); }} data-confirm-delete>
+                Excluir?
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="sc-channel-delete"
+                style={styles.channelInlineBtn(false)}
+                title="Excluir canal"
+                onClick={(e) => { e.stopPropagation(); setConfirmDel(c.id); setTimeout(() => setConfirmDel((v) => (v === c.id ? null : v)), 3500); }}
+              >
+                <TrashIcon size={13} />
+              </button>
+            )
           ) : null}
         </div>
 
@@ -256,6 +330,16 @@ export default function ChannelSidebar({
         onRemoveServerImage={onRemoveServerImage}
       />
 
+      {onOpenEvents && (
+        <button type="button" style={styles.eventsBtn(liveEvents.length > 0)} onClick={onOpenEvents} data-events-button>
+          <CalendarIcon size={15} />
+          <span style={{ flex: 1, textAlign: 'left' }}>
+            {liveEvents.length > 0 ? `Ao vivo: ${liveEvents[0].title}` : upcoming.length > 0 ? `${upcoming.length} ${upcoming.length === 1 ? 'evento' : 'eventos'}` : 'Eventos'}
+          </span>
+          {liveEvents.length > 0 ? <span style={styles.liveDot} /> : upcoming.length > 0 ? <span style={styles.eventsCount}>{upcoming.length}</span> : null}
+        </button>
+      )}
+
       <div style={styles.channelList}>
         {uncategorized.map(renderChannelBtn)}
 
@@ -266,7 +350,24 @@ export default function ChannelSidebar({
           if (channels.length === 0 && !canManageChannels) return null;
           return (
             <div key={category.id} style={styles.categoryBlock}>
-              <button type="button" style={styles.categoryHeader} onClick={() => toggleCategoryCollapsed(category.id)}>
+              <button
+                type="button"
+                style={styles.categoryHeader}
+                onClick={() => toggleCategoryCollapsed(category.id)}
+                className={dropAt?.kind === 'category' && dropAt.id === category.id ? `sc-drop-${dropAt.pos}` : undefined}
+                draggable={canDrag}
+                onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', category.id); setDrag({ kind: 'category', id: category.id }); }}
+                onDragEnd={() => { setDrag(null); setDropAt(null); }}
+                onDragOver={(e) => {
+                  if (!drag || drag.id === category.id) return;
+                  e.preventDefault();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  const pos = drag.kind === 'channel' ? 'into' : e.clientY < r.top + r.height / 2 ? 'before' : 'after';
+                  if (dropAt?.id !== category.id || dropAt.pos !== pos) setDropAt({ kind: 'category', id: category.id, pos });
+                }}
+                onDrop={(e) => { e.preventDefault(); finishDrop({ kind: 'category', id: category.id, pos: dropAt?.pos || 'into' }); }}
+                data-drag-category={category.id}
+              >
                 <span style={{ ...styles.categoryChevron, transform: collapsed ? 'rotate(-90deg)' : 'none' }}><ChevronDownIcon size={13} /></span>
                 <span style={styles.categoryName}>{category.name}</span>
                 {canManageChannels && (
@@ -568,6 +669,15 @@ const styles = {
     color: 'var(--text-hi)', fontSize: 12.5, padding: '7px 9px',
   },
   newChannelTypeRow: { display: 'flex', gap: 6 },
+  newChannelTypeGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 },
+  typeCard: (on) => ({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '7px 9px', borderRadius: 10, cursor: 'pointer', fontSize: 12.5, textAlign: 'left',
+    border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`, background: on ? 'color-mix(in srgb, var(--accent) 14%, transparent)' : 'transparent', color: on ? 'var(--text-hi)' : 'var(--text-mid)' }),
+  typeHint: { fontSize: 10.5, color: 'var(--text-low)', fontWeight: 500 },
+  confirmDelBtn: { flexShrink: 0, marginRight: 4, padding: '3px 7px', borderRadius: 7, border: 'none', background: '#E5484D', color: '#fff', fontSize: 11, fontWeight: 750, cursor: 'pointer' },
+  eventsBtn: (live) => ({ display: 'flex', alignItems: 'center', gap: 8, margin: '8px 8px 0', padding: '9px 11px', borderRadius: 12, cursor: 'pointer', fontSize: 13, fontWeight: 700,
+    border: `1px solid ${live ? '#34D399' : 'var(--border)'}`, background: live ? 'color-mix(in srgb, #34D399 10%, transparent)' : 'transparent', color: live ? 'var(--text-hi)' : 'var(--text-mid)', whiteSpace: 'nowrap', overflow: 'hidden' }),
+  liveDot: { width: 8, height: 8, borderRadius: 4, background: '#34D399', animation: 'scPulse 1.4s infinite', flexShrink: 0 },
+  eventsCount: { minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: 'var(--accent)', color: '#fff', fontSize: 10.5, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' },
   typeToggle: (active) => ({
     flex: 1, fontSize: 11.5, padding: '6px 8px', borderRadius: 10, cursor: 'pointer',
     border: active ? '1px solid color-mix(in srgb, var(--accent) 40%, transparent)' : '1px solid var(--border)',

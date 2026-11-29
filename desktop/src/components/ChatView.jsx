@@ -8,7 +8,9 @@ import { SearchIcon, SmileyIcon, EditIcon, LeaveIcon, UserPlusIcon, ImageIcon, S
 import logo from '../assets/logo.png';
 import { EmptyChannelArt, EmptyMessagesArt } from './EmptyStateArt';
 import { TicketPanelCard, TicketEventRow, TicketBar, TicketClosedComposer } from './tickets/TicketChat';
-import { TicketIcon, PhoneIcon } from './Icons';
+import { TicketIcon, PhoneIcon, MegaphoneIcon, ThreadIcon, ChevronRightIcon, LockIcon, ClockIcon } from './Icons';
+
+const fmtSlow = (s) => (s >= 3600 ? `${Math.round(s / 3600)}h` : s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}s`);
 
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25MB: cobre imagem e vídeo curto
 
@@ -29,8 +31,21 @@ export default function ChatView({
   inviteCode,
   canEditTopic = false,
   onUpdateTopic,
+  compact = false, // dentro do painel de tópico: sem cabeçalho nem boas-vindas
+  threadTools = null, // { onStartThread(msg), onOpenThread(thread), onOpenList(), activeCount }
+  composerBlock = '', // motivo pra não poder escrever (canal de avisos, tópico trancado)
+  slowmode = 0, // segundos (0 = livre ou staff)
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [, forceTick] = useState(0);
+  useEffect(() => {
+    if (cooldownUntil <= Date.now()) return undefined;
+    const t = setInterval(() => { forceTick((x) => x + 1); if (Date.now() >= cooldownUntil) clearInterval(t); }, 250);
+    return () => clearInterval(t);
+  }, [cooldownUntil]);
+  useEffect(() => { setCooldownUntil(0); }, [channel?.id]);
+  const cooldownLeft = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
 
   function openAuthor(m, e) {
     if (!onOpenProfile || !m.author_id) return;
@@ -120,6 +135,7 @@ export default function ChatView({
 
     const value = text.trim();
     if (attachments.some((a) => a.uploading)) { setUploadError('Espere terminar de enviar os arquivos.'); return; }
+    if (cooldownLeft > 0) return;
     const ready = attachments.filter((a) => a.url);
 
     if (!value && ready.length === 0) return;
@@ -128,6 +144,7 @@ export default function ChatView({
       url: a.url, name: a.name, size: a.size, width: a.width, height: a.height, type: a.type,
       duration: a.duration, animated: a.animated,
     })));
+    if (slowmode > 0) setCooldownUntil(Date.now() + slowmode * 1000);
     setText('');
     setAttachments([]);
     attachmentsCountRef.current = 0;
@@ -263,8 +280,8 @@ export default function ChatView({
       )}
 
       {/* HEADER */}
-      <header style={styles.header}>
-        <div style={styles.channelIcon}>{isDM ? '@' : channel.ticket ? <TicketIcon size={17} /> : '#'}</div>
+      {!compact && <header style={styles.header}>
+        <div style={styles.channelIcon}>{isDM ? '@' : channel.ticket ? <TicketIcon size={17} /> : channel.type === 'announcement' ? <MegaphoneIcon size={17} /> : '#'}</div>
 
         <div style={styles.headerInfo}>
           <div style={styles.channelName}>{channel.name}</div>
@@ -337,6 +354,12 @@ export default function ChatView({
               {inviteCopied ? <CheckIcon size={16} /> : <UserPlusIcon size={17} />}
             </button>
           )}
+          {threadTools?.onOpenList && (
+            <button type="button" className="sc-icon-btn" style={{ ...styles.headerButton, position: 'relative' }} title="Tópicos" onClick={threadTools.onOpenList} data-threads-button>
+              <ThreadIcon size={17} />
+              {threadTools.activeCount > 0 && <span style={styles.headerCount}>{threadTools.activeCount > 99 ? '99+' : threadTools.activeCount}</span>}
+            </button>
+          )}
           <label style={styles.searchBox}>
             <SearchIcon size={14} style={{ color: 'var(--text-low)', flexShrink: 0 }} />
             <input
@@ -353,7 +376,7 @@ export default function ChatView({
             )}
           </label>
         </div>
-      </header>
+      </header>}
 
       {channel.ticket && ticketTools && <TicketBar key={channel.id} tools={ticketTools} channel={channel} />}
 
@@ -367,9 +390,9 @@ export default function ChatView({
           </div>
         )}
 
-        {!isDM && !channel.ticket && !searchQuery.trim() && <ChannelWelcome channelName={channel.name} />}
+        {!compact && !isDM && !channel.ticket && !searchQuery.trim() && <ChannelWelcome channelName={channel.name} />}
 
-        {messages.length === 0 && !isDM ? null : messages.length === 0 ? (
+        {messages.length === 0 && (!isDM || compact) ? null : messages.length === 0 ? (
           <div style={styles.welcome}>
             <EmptyMessagesArt />
 
@@ -422,7 +445,15 @@ export default function ChatView({
                 <div
                   style={styles.msgRow(grouped)}
                   className="chat-message"
+                  data-message-id={m.id}
                 >
+                  {threadTools?.onStartThread && !m.thread && !special && (
+                    <div className="sc-msg-actions" style={styles.msgActions}>
+                      <button type="button" style={styles.msgActionBtn} title="Criar tópico a partir desta mensagem" onClick={() => threadTools.onStartThread(m)} data-start-thread>
+                        <ThreadIcon size={15} />
+                      </button>
+                    </div>
+                  )}
                   {!grouped ? (
                     m.avatar_url ? (
                       <img src={resolveAssetUrl(m.avatar_url)} alt={authorName} style={{ ...styles.avatarImage, cursor: onOpenProfile ? 'pointer' : undefined }} onClick={(e) => openAuthor(m, e)} />
@@ -463,6 +494,18 @@ export default function ChatView({
                       : <div style={styles.content}>Painel de tickets</div>)}
 
                     {m.attachments?.length > 0 && <MediaGrid items={m.attachments} author={authorName} />}
+
+                    {m.thread && (
+                      <button type="button" style={styles.threadChip} onClick={() => threadTools?.onOpenThread?.(m.thread)} data-thread-chip={m.thread.id}>
+                        <ThreadIcon size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                        <span style={styles.threadChipName}>{m.thread.name}</span>
+                        <span style={styles.threadChipMeta}>
+                          {m.thread.message_count === 0 ? 'Sem respostas ainda' : `${m.thread.message_count} ${m.thread.message_count === 1 ? 'resposta' : 'respostas'}`}
+                          {m.thread.archived ? ' · arquivado' : m.thread.locked ? ' · trancado' : ''}
+                        </span>
+                        <ChevronRightIcon size={14} style={{ color: 'var(--text-low)' }} />
+                      </button>
+                    )}
                   </div>
                 </div>
                 )}
@@ -522,7 +565,12 @@ export default function ChatView({
       )}
 
       {/* INPUT */}
-      {channel.ticket?.status === 'closed' ? <TicketClosedComposer ticket={channel.ticket} /> : (
+      {composerBlock ? (
+        <div style={styles.composerBlock} data-composer-block>
+          {channel.type === 'announcement' ? <MegaphoneIcon size={16} /> : <LockIcon size={15} />}
+          <span>{composerBlock}</span>
+        </div>
+      ) : channel.ticket?.status === 'closed' ? <TicketClosedComposer ticket={channel.ticket} /> : (
       <div style={styles.inputContainer}>
         <input
           ref={fileInputRef}
@@ -562,11 +610,16 @@ export default function ChatView({
             onChange={handleInput}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder={isDM ? `Escreva para ${channel.name}` : `Escreva em #${channel.name}`}
+            placeholder={isDM ? `Escreva para ${channel.name}` : compact ? 'Responder no tópico' : `Escreva em #${channel.name}`}
             rows={1}
             style={styles.textarea}
           />
 
+          {slowmode > 0 && (
+            <span style={{ ...styles.slowBadge, ...(cooldownLeft ? styles.slowBadgeOn : {}) }} title={`Modo lento: 1 mensagem a cada ${fmtSlow(slowmode)}`} data-slowmode>
+              <ClockIcon size={13} /> {cooldownLeft ? fmtSlow(cooldownLeft) : fmtSlow(slowmode)}
+            </span>
+          )}
           <div ref={emojiWrapRef} style={{ position: 'relative' }}>
             <button
               type="button"
@@ -899,6 +952,15 @@ const styles = {
     lineHeight: 1.5,
   },
 
+  msgActions: { position: 'absolute', top: -14, right: 14, display: 'flex', gap: 2, padding: 3, borderRadius: 10, background: 'var(--bg-elevated)', border: '1px solid var(--border)', boxShadow: '0 6px 18px rgba(0,0,0,0.25)', zIndex: 2 },
+  msgActionBtn: { width: 30, height: 28, borderRadius: 7, border: 'none', background: 'transparent', color: 'var(--text-mid)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  threadChip: { marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 9, maxWidth: 'min(460px, 100%)', padding: '8px 12px', borderRadius: 12, border: '1px solid var(--border)', background: 'color-mix(in srgb, var(--accent) 7%, var(--bg-elevated))', color: 'var(--text-hi)', cursor: 'pointer', textAlign: 'left' },
+  threadChipName: { fontSize: 13.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 },
+  threadChipMeta: { fontSize: 12, color: 'var(--accent)', fontWeight: 650, whiteSpace: 'nowrap' },
+  headerCount: { position: 'absolute', top: -3, right: -3, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: 'var(--accent)', color: '#fff', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  composerBlock: { margin: '0 22px 20px', padding: '15px 18px', borderRadius: 16, border: '1px dashed var(--border)', color: 'var(--text-mid)', fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 10, background: 'var(--bg-elevated)' },
+  slowBadge: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color: 'var(--text-low)', padding: '3px 8px', borderRadius: 8, whiteSpace: 'nowrap', alignSelf: 'center' },
+  slowBadgeOn: { color: '#F0B429', background: 'color-mix(in srgb, #F0B429 14%, transparent)' },
   msgRow: (grouped) => ({
     position: 'relative',
     display: 'flex',

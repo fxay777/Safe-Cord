@@ -3,7 +3,12 @@ import { resolveAssetUrl } from '../api';
 import {
   CloseIcon, CheckIcon, HashIcon, SpeakerIcon, TrashIcon, EditIcon, PlusIcon, ImageIcon, SearchIcon,
   UsersIcon, ShieldCheckIcon, GearIcon, CrownIcon, LinkIcon, UserPlusIcon, AlertIcon, ChevronDownIcon, TicketIcon, MusicIcon,
+  MegaphoneIcon, ForumIcon, ClockIcon,
 } from './Icons';
+import { SLOWMODE_OPTIONS } from './channels/util';
+
+const TYPE_ICON = { voice: SpeakerIcon, announcement: MegaphoneIcon, forum: ForumIcon, text: HashIcon };
+const TAG_COLORS = ['#5B8CFF', '#34D399', '#F0B429', '#FB7185', '#A78BFA', '#38BDF8', '#F97316', '#94A3B8'];
 import TicketsSettings from './tickets/TicketsSettings';
 import SoundboardSettings from './SoundboardSettings';
 
@@ -324,7 +329,7 @@ function Channels({ server, categories, canCreate, canManage, onCreateChannel, o
             {adding === key && (
               <div style={S.addChannel}>
                 <div style={S.typeToggle}>
-                  {[['text', 'Texto', HashIcon], ['voice', 'Voz', SpeakerIcon]].map(([t, label, Icon]) => (
+                  {[['text', 'Texto', HashIcon], ['voice', 'Voz', SpeakerIcon], ['announcement', 'Avisos', MegaphoneIcon], ['forum', 'Fórum', ForumIcon]].map(([t, label, Icon]) => (
                     <button key={t} type="button" onClick={() => setNewType(t)} style={{ ...S.typeBtn, ...(newType === t ? S.typeBtnOn : {}) }}><Icon size={13} /> {label}</button>
                   ))}
                 </div>
@@ -368,10 +373,21 @@ function ChannelRow({ channel, categories, canManage, open, onToggle, onSave, on
   const [cat, setCat] = useState(channel.category_id || '');
   const [limit, setLimit] = useState(channel.user_limit || 0);
   const [bitrate, setBitrate] = useState(channel.bitrate || 64);
+  const [slow, setSlow] = useState(channel.slowmode || 0);
+  const [kind, setKind] = useState(channel.type);
+  const parseTags = () => { try { return JSON.parse(channel.tags || '[]'); } catch { return []; } };
+  const [tags, setTags] = useState(parseTags);
+  const [newTag, setNewTag] = useState('');
+  const [locked, setLocked] = useState(Boolean(channel.locked));
   useEffect(() => {
-    if (open) { setName(channel.name); setTopic(channel.topic || ''); setCat(channel.category_id || ''); setLimit(channel.user_limit || 0); setBitrate(channel.bitrate || 64); }
+    if (open) {
+      setName(channel.name); setTopic(channel.topic || ''); setCat(channel.category_id || ''); setLimit(channel.user_limit || 0); setBitrate(channel.bitrate || 64);
+      setSlow(channel.slowmode || 0); setKind(channel.type); setTags(parseTags()); setLocked(Boolean(channel.locked));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, channel]);
-  const Icon = channel.type === 'voice' ? SpeakerIcon : HashIcon;
+  const Icon = TYPE_ICON[channel.type] || HashIcon;
+  const isChat = ['text', 'announcement', 'forum'].includes(channel.type);
 
   return (
     <div style={{ ...S.chRow, ...(open ? S.chRowOpen : {}) }}>
@@ -381,7 +397,7 @@ function ChannelRow({ channel, categories, canManage, open, onToggle, onSave, on
         <span style={S.chTopic}>
           {channel.type === 'voice'
             ? `Canal de voz · ${channel.user_limit ? `até ${channel.user_limit} pessoa${channel.user_limit > 1 ? 's' : ''}` : 'sem limite'} · ${channel.bitrate || 64} kbps`
-            : channel.topic || 'Sem descrição'}
+            : `${channel.type === 'announcement' ? 'Avisos · ' : channel.type === 'forum' ? 'Fórum · ' : ''}${channel.slowmode ? 'modo lento · ' : ''}${channel.topic || 'Sem descrição'}`}
         </span>
         {canManage && <EditIcon size={13} style={{ color: 'var(--text-low)', flexShrink: 0 }} />}
       </button>
@@ -400,6 +416,52 @@ function ChannelRow({ channel, categories, canManage, open, onToggle, onSave, on
             <Field label="Descrição do canal" counter={`${topic.length}/160`} hint="Aparece embaixo do nome, no topo do chat.">
               <input style={S.input} value={topic} maxLength={160} placeholder="Sobre o que é esse canal?" onChange={(e) => setTopic(e.target.value)} />
             </Field>
+          )}
+          {(channel.type === 'text' || channel.type === 'announcement') && (
+            <Field label="Tipo" hint="Em canal de avisos só posta quem tem a permissão 'Postar em canais de avisos'. Os outros comentam em tópicos.">
+              <div style={{ display: 'flex', gap: 6 }}>
+                {[['text', 'Texto normal', HashIcon], ['announcement', 'Avisos', MegaphoneIcon]].map(([t, label, I]) => (
+                  <button key={t} type="button" onClick={() => setKind(t)} style={{ ...S.btnGhost, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, ...(kind === t ? { borderColor: 'var(--accent)', color: 'var(--text-hi)', background: 'var(--accent-soft)' } : {}) }}>
+                    <I size={14} /> {label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+          )}
+          {isChat && (
+            <Field label="Modo lento" hint="Tempo que cada pessoa espera entre uma mensagem e outra. A staff não é afetada.">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ClockIcon size={15} style={{ color: slow ? '#F0B429' : 'var(--text-low)' }} />
+                <select style={{ ...S.input, flex: 1 }} value={slow} onChange={(e) => setSlow(Number(e.target.value))} data-slowmode-select>
+                  {SLOWMODE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </div>
+            </Field>
+          )}
+          {channel.type === 'forum' && (
+            <>
+              <Field label={`Etiquetas (${tags.length}/20)`} hint="Quem posta escolhe até 5. Clique na bolinha pra trocar a cor.">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {tags.map((t) => (
+                    <span key={t.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 6px 4px 8px', borderRadius: 999, border: `1px solid ${t.color}`, background: `color-mix(in srgb, ${t.color} 16%, transparent)`, fontSize: 12.5, fontWeight: 700 }}>
+                      <button type="button" title="Trocar cor" onClick={() => setTags((p) => p.map((x) => (x.id === t.id ? { ...x, color: TAG_COLORS[(TAG_COLORS.indexOf(x.color) + 1) % TAG_COLORS.length] } : x)))} style={{ width: 11, height: 11, borderRadius: 6, border: 'none', background: t.color, cursor: 'pointer', padding: 0 }} />
+                      {t.name}
+                      <button type="button" title="Remover" onClick={() => setTags((p) => p.filter((x) => x.id !== t.id))} style={{ border: 'none', background: 'transparent', color: 'var(--text-low)', cursor: 'pointer', padding: 0, display: 'flex' }}><CloseIcon size={11} /></button>
+                    </span>
+                  ))}
+                </div>
+                {tags.length < 20 && (
+                  <form style={{ display: 'flex', gap: 6, marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); const n = newTag.trim(); if (!n || tags.some((x) => x.name.toLowerCase() === n.toLowerCase())) return; setTags((p) => [...p, { id: `t${Date.now().toString(36)}`, name: n.slice(0, 24), color: TAG_COLORS[p.length % TAG_COLORS.length] }]); setNewTag(''); }}>
+                    <input style={{ ...S.input, flex: 1 }} value={newTag} maxLength={24} placeholder="Nova etiqueta (ex.: Bug, Sugestão)" onChange={(e) => setNewTag(e.target.value)} data-new-tag />
+                    <button type="submit" style={S.btnGhost}>Adicionar</button>
+                  </form>
+                )}
+              </Field>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-mid)', cursor: 'pointer' }}>
+                <input type="checkbox" checked={locked} onChange={(e) => setLocked(e.target.checked)} style={{ accentColor: 'var(--accent)' }} />
+                Trancar fórum (só quem gerencia tópicos cria posts)
+              </label>
+            </>
           )}
           {channel.type === 'voice' && (
             <>
@@ -431,7 +493,12 @@ function ChannelRow({ channel, categories, canManage, open, onToggle, onSave, on
             <button type="button" style={S.linkDanger} onClick={onDelete}><TrashIcon size={13} /> Excluir canal</button>
             <div style={{ flex: 1 }} />
             <button type="button" style={S.btnGhost} onClick={onToggle}>Cancelar</button>
-            <button type="button" style={S.btnPrimary} disabled={!name.trim()} onClick={() => onSave({ name: name.trim(), topic, category_id: cat || null, ...(channel.type === 'voice' ? { user_limit: limit, bitrate } : {}) })}>Salvar</button>
+            <button type="button" style={S.btnPrimary} disabled={!name.trim()} onClick={() => onSave({
+              name: name.trim(), topic, category_id: cat || null,
+              ...(channel.type === 'voice' ? { user_limit: limit, bitrate } : { slowmode: slow }),
+              ...(kind !== channel.type ? { type: kind } : {}),
+              ...(channel.type === 'forum' ? { tags, locked } : {}),
+            })} data-save-channel>Salvar</button>
           </div>
         </div>
       )}
