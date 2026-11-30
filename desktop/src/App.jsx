@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { createApiClient, createSocket, uploadProfileImage, removeProfileImage, uploadServerImage, removeServerImage, updateServer, regenerateInviteCode, updateStatus, uploadMessageAttachment } from './api';
 import { useVoiceChannel } from './useVoiceChannel';
 import { useSettings } from './useSettings';
@@ -9,6 +9,8 @@ import AuthScreen from './components/AuthScreen';
 import ServerRail from './components/ServerRail';
 import ChannelSidebar from './components/ChannelSidebar';
 import ChatView from './components/ChatView';
+import MusicPlayer from './components/music/MusicPlayer';
+import useRoomMusic from './components/music/useRoomMusic';
 import { nameColorOf, iconRoleOf } from './components/RoleIcon';
 import ForumView from './components/channels/ForumView';
 import ThreadPanel from './components/channels/ThreadPanel';
@@ -136,7 +138,23 @@ export default function App() {
   const soundboardServerId = voiceChannelId && !voiceChannelId.startsWith('dm:')
     ? servers.find((sv) => (sv.channels || []).some((c) => c.id === voiceChannelId))?.id || null
     : null;
-  const soundboardTools = voice.connected ? { api, serverId: soundboardServerId, play: voice.playSound, lastSound: voice.lastSound } : null;
+  // Música da call (YouTube sincronizado, sem bot)
+  const musicRaw = useRoomMusic(socket, voice.connected ? voice.roomId : null);
+  const music = { ...musicRaw, meId: user?.id };
+  const [musicOpen, setMusicOpen] = useState(false);
+  const musicStoppedRef = useRef(false); // "parar pra mim": não reabre sozinho nessa call
+  const musicItemId = musicRaw.state?.current?.id || null;
+  useEffect(() => { setMusicOpen(false); musicStoppedRef.current = false; }, [voice.roomId, voice.connected]);
+  useEffect(() => { if (musicItemId && !musicStoppedRef.current) setMusicOpen(true); }, [musicItemId]);
+  const soundboardTools = voice.connected ? {
+    api, serverId: soundboardServerId, play: voice.playSound, lastSound: voice.lastSound,
+    music: {
+      open: musicOpen,
+      playing: Boolean(musicRaw.state?.current),
+      title: musicRaw.state?.current?.title || '',
+      toggle: () => setMusicOpen((v) => { musicStoppedRef.current = v; return !v; }),
+    },
+  } : null;
 
   function leaveVoiceRoom() {
     voice.leave();
@@ -1096,6 +1114,16 @@ export default function App() {
             setServerSettingsSection(null);
             selectChannel(ch);
           }}
+        />
+      )}
+
+      {voice.connected && (
+        <MusicPlayer
+          music={music}
+          open={musicOpen}
+          onClose={() => { musicStoppedRef.current = true; setMusicOpen(false); }}
+          deafened={voice.deafened}
+          roomLabel={voiceChannelName ? (voiceChannelId?.startsWith("dm:") ? voiceChannelName : `Canal de voz · ${voiceChannelName}`) : ""}
         />
       )}
 

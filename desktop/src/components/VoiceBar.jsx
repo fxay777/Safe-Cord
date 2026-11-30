@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { SpeakerIcon, MicIcon, ScreenShareIcon, StopShareIcon, MusicIcon } from './Icons';
+import { SpeakerIcon, MicIcon, ScreenShareIcon, StopShareIcon, MusicIcon, SparklesIcon } from './Icons';
 import Soundboard from './Soundboard';
 
 export default function VoiceBar({
@@ -75,7 +75,18 @@ export default function VoiceBar({
         </button>
         {soundboard && (
           <button ref={boardBtnRef} style={styles.btn(false)} onClick={() => setBoardOpen((v) => !v)} title="Soundboard" data-soundboard-btn>
+            <SparklesIcon size={15} />
+          </button>
+        )}
+        {soundboard?.music && (
+          <button
+            style={{ ...styles.btn(false), position: 'relative', ...(soundboard.music.open ? { background: 'color-mix(in srgb, var(--accent) 22%, transparent)', color: 'var(--accent)' } : {}) }}
+            onClick={soundboard.music.toggle}
+            title={soundboard.music.playing ? `Tocando: ${soundboard.music.title}` : 'Música na call (YouTube, todo mundo ouve junto)'}
+            data-music-btn
+          >
             <MusicIcon size={15} />
+            {soundboard.music.playing && <span style={{ position: 'absolute', top: 3, right: 3, width: 7, height: 7, borderRadius: 4, background: 'var(--success, #34D399)' }} />}
           </button>
         )}
         <button style={styles.leaveBtn} onClick={onLeave}>

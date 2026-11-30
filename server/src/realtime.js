@@ -3,6 +3,7 @@ const db = require('./db');
 const { canViewChannel, getTicket, ticketAudience } = require('./tickets');
 const { sanitizeAttachments } = require('./attachments');
 const X = require('./channelx');
+const Music = require('./music');
 const { hasPermission } = require('./permissions');
 const SB = require('./soundboard');
 const { verifyToken } = require('./auth');
@@ -294,6 +295,9 @@ function attachRealtime(io) {
       broadcastVoicePresence(io, channelId);
     });
 
+    // ─── Música sincronizada (YouTube, sem bot) ───────────────────────────────
+    Music.attachMusic(io, socket, { voiceRooms });
+
     // ─── Soundboard: alguém na call toca um som; todo mundo na sala ouve ───────
     socket.on('voice:soundboard', ({ soundId } = {}, ack) => {
       const reply = typeof ack === 'function' ? ack : () => {};
@@ -409,7 +413,8 @@ function leaveVoice(socket, io) {
     room.delete(socket.id);
     io.to(`voice:${channelId}`).emit('voice:peer-left', { socketId: socket.id });
     io.to(`voice:${channelId}`).emit('voice:room-update', { channelId, size: room.size });
-    if (room.size === 0) voiceRooms.delete(channelId);
+    if (room.size === 0) { voiceRooms.delete(channelId); Music.clearRoom(channelId); }
+    else Music.onLeave(io, channelId, socket.user.id, room.size);
   }
   socket.leave(`voice:${channelId}`);
   socket.data.voiceChannel = null;

@@ -90,6 +90,18 @@ function createWindow() {
   });
   session.defaultSession.setPermissionCheckHandler((wc, permission) => allowed.has(permission));
 
+  // Player do YouTube (música nas calls): o YouTube exige que o app se identifique pelo Referer.
+  // Abrindo de arquivo local o Chromium não manda nenhum — sem isso o player dá erro 153.
+  const WEB_ORIGIN = process.env.SAFECORD_WEB_ORIGIN || 'https://safecord.app';
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
+    (details, callback) => {
+      const headers = details.requestHeaders;
+      if (!headers.Referer && !headers.referer) headers.Referer = `${WEB_ORIGIN}/`;
+      callback({ requestHeaders: headers });
+    },
+  );
+
   if (isDev) {
     win.loadURL('http://localhost:5173');
     win.webContents.openDevTools({ mode: 'detach' });

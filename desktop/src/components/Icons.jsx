@@ -844,3 +844,16 @@ export function ArchiveIcon({ size = 16, ...props }) {
 export function BoltIcon({ size = 16, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M13.2 2.8 4.8 13.4a.6.6 0 0 0 .5 1h5.4l-1.1 6.8a.4.4 0 0 0 .7.3l8.4-10.6a.6.6 0 0 0-.5-1h-5.4l1.1-6.8a.4.4 0 0 0-.7-.3Z" {...stroke} /></svg>;
 }
+
+export function PauseIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...props}><rect x="6.5" y="5" width="4" height="14" rx="1.3" fill="currentColor" /><rect x="13.5" y="5" width="4" height="14" rx="1.3" fill="currentColor" /></svg>;
+}
+export function SkipIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" {...props}><path d="M5.5 6.2v11.6a.8.8 0 0 0 1.2.7l8.6-5.8a.8.8 0 0 0 0-1.4L6.7 5.5a.8.8 0 0 0-1.2.7Z" fill="currentColor" /><rect x="16.5" y="5.5" width="2.6" height="13" rx="1.1" fill="currentColor" /></svg>;
+}
+export function QueueIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M4 6.5h11M4 11.5h11M4 16.5h7" {...stroke} /><path d="M16 14.5v5.2a1.8 1.8 0 1 1-1.2-1.7M16 14.5l4-1.2" {...stroke} /></svg>;
+}
+export function ExternalLinkIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M14 4.5h5.5V10M19.2 4.8 11 13M18 14v4.2a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 18.2V7.8A1.8 1.8 0 0 1 5.8 6H10" {...stroke} /></svg>;
+}

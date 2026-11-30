@@ -63,8 +63,8 @@ router.post('/', (req, res) => {
 
     // Cargos prontos pra staff (aparecem separados na lista de membros). O dono só atribui.
     const role = db.prepare('INSERT INTO roles (id, server_id, name, color, permissions, position, hoist, icon, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)');
-    role.run(uuidv4(), serverId, 'Admin', '#F87171', JSON.stringify(['ver_canais', 'enviar_mensagens', 'criar_canais', 'gerenciar_canais', 'gerenciar_cargos', 'gerenciar_membros', 'banir_membros', 'postar_avisos', 'gerenciar_topicos', 'gerenciar_eventos', 'gerenciar_tickets', 'gerenciar_soundboard']), 2, 'bolt', now);
-    role.run(uuidv4(), serverId, 'Moderador', '#5B8CFF', JSON.stringify(['ver_canais', 'enviar_mensagens', 'banir_membros', 'postar_avisos', 'gerenciar_topicos', 'gerenciar_eventos', 'gerenciar_tickets']), 1, 'shield', now);
+    role.run(uuidv4(), serverId, 'Admin', '#F87171', JSON.stringify(['ver_canais', 'enviar_mensagens', 'criar_canais', 'gerenciar_canais', 'gerenciar_cargos', 'gerenciar_membros', 'banir_membros', 'postar_avisos', 'gerenciar_topicos', 'gerenciar_eventos', 'gerenciar_tickets', 'gerenciar_soundboard', 'controlar_musica']), 2, 'bolt', now);
+    role.run(uuidv4(), serverId, 'Moderador', '#5B8CFF', JSON.stringify(['ver_canais', 'enviar_mensagens', 'banir_membros', 'postar_avisos', 'gerenciar_topicos', 'gerenciar_eventos', 'gerenciar_tickets', 'controlar_musica']), 1, 'shield', now);
   });
   tx();
 

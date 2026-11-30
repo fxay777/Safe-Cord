@@ -13,6 +13,7 @@ const PERMISSIONS = [
   { key: 'gerenciar_servidor', label: 'Gerenciar servidor (ícone, banner, nome)' },
   { key: 'gerenciar_soundboard', label: 'Gerenciar soundboard (adicionar/remover sons; tocar mesmo quando está só pra cargos)' },
   { key: 'postar_avisos', label: 'Postar em canais de avisos' },
+  { key: 'controlar_musica', label: 'Controlar a música nas calls (pausar, pular, limpar a fila)' },
   { key: 'gerenciar_topicos', label: 'Gerenciar tópicos e posts (fechar, trancar, fixar, apagar de qualquer um)' },
   { key: 'gerenciar_eventos', label: 'Criar e gerenciar eventos' },
   { key: 'gerenciar_tickets', label: 'Gerenciar tickets (criar painéis, atender e fechar qualquer ticket)' },
