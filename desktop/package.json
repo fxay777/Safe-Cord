@@ -39,14 +39,14 @@
     "copyright": "© BattleCord",
     "directories": {
       "output": "release",
-      "buildResources": "build"
+      "buildResources": "resources"
     },
     "files": [
       "dist/**",
       "electron/**",
       "battlecord.config.json",
       "package.json",
-      "!build/**"
+      "!resources/**"
     ],
     "asar": true,
     "win": {
@@ -58,7 +58,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png"
+      "icon": "resources/icon.png"
     },
     "nsis": {
       "oneClick": true,
@@ -80,7 +80,7 @@
         }
       ],
       "category": "public.app-category.social-networking",
-      "icon": "build/icon.png",
+      "icon": "resources/icon.png",
       "artifactName": "BattleCord-${version}-${arch}.${ext}",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "O BattleCord usa o microfone nas calls.",
@@ -96,13 +96,13 @@
         "deb"
       ],
       "category": "Network",
-      "icon": "build/icon.png",
+      "icon": "resources/icon.png",
       "maintainer": "BattleCord",
       "synopsis": "Converse, jogue e compartilhe com a sua comunidade",
       "artifactName": "BattleCord-${version}.${ext}"
     },
     "publish": null,
-    "afterPack": "build/adhoc-sign.js"
+    "afterPack": "resources/adhoc-sign.js"
   },
   "repository": {
     "type": "git",
