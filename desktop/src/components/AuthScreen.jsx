@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { createApiClient } from '../api';
+import { createApiClient, API_URL, SERVER_CHOSEN_BY_USER, forgetServer } from '../api';
 import { ArrowLeftIcon, MailIcon, ArrowRightIcon, UserIcon, LockIcon, EyeIcon, EyeOffIcon, AlertIcon } from './Icons';
 import logo from '../assets/logo.png';
 
@@ -180,6 +180,12 @@ export default function AuthScreen({ onAuth, onCancel }) {
               {isLogin ? 'Criar agora' : 'Entrar'}
             </button>
           </div>
+          {SERVER_CHOSEN_BY_USER && (
+            <div style={{ marginTop: 18, fontSize: 12.5, color: 'var(--text-low)', textAlign: 'center' }} data-server-info>
+              Servidor: {API_URL.replace(/^https?:\/\//, '')} ·{' '}
+              <button type="button" onClick={forgetServer} style={{ border: 'none', background: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 12.5, padding: 0 }}>trocar</button>
+            </div>
+          )}
         </div>
       </div>
     </div>

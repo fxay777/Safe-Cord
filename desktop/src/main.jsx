@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
+import ServerSetupScreen from './components/ServerSetupScreen.jsx';
+import { NEEDS_SERVER } from './api';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
@@ -23,7 +25,7 @@ try {
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary label="BattleCord">
-      <App />
+      {NEEDS_SERVER ? <ServerSetupScreen /> : <App />}
     </ErrorBoundary>
   </React.StrictMode>
 );

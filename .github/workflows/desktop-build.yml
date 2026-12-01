@@ -1,0 +1,84 @@
+# Gera os instaladores do BattleCord em Windows, Mac e Linux de verdade e publica numa release
+# do GitHub ("desktop-v<versão>"). Depois o servidor puxa de lá: veja desktop/scripts/publish.js.
+# Roda quando o app muda no main ou quando alguém dispara na aba Actions.
+name: Instaladores do app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, safecord-visual-novo]
+    paths: ['desktop/**', '.github/workflows/desktop-build.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: --win
+          - os: macos-latest
+            target: --mac
+          - os: ubuntu-latest
+            target: --linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Gerar instalador
+        run: node scripts/dist.js ${{ matrix.target }}
+        env:
+          # Com domínio: crie a variável BATTLECORD_API_URL em Settings → Secrets and variables → Actions → Variables.
+          # Sem ela, o app pergunta o servidor na primeira vez que abre.
+          BATTLECORD_API_URL: ${{ vars.BATTLECORD_API_URL }}
+          BATTLECORD_ALLOW_NO_SERVER: '1'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-${{ matrix.os }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: instaladores
+          merge-multiple: true
+      - name: Publicar na release desktop-v<versão>
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./desktop/package.json').version")
+          TAG="desktop-v$VERSION"
+          ls -la instaladores
+          (cd instaladores && sha256sum * > SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" instaladores/* --clobber
+          else
+            gh release create "$TAG" instaladores/* --target "$GITHUB_SHA" --title "BattleCord $VERSION" \
+              --notes "Instaladores do BattleCord $VERSION para Windows, macOS (Apple Silicon e Intel) e Linux. Baixe pelo site do BattleCord."
+          fi

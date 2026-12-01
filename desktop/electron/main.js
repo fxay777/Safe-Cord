@@ -87,6 +87,7 @@ function createWindow() {
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      additionalArguments: app.isPackaged ? ['--battlecord-packaged'] : [],
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -106,7 +107,11 @@ function createWindow() {
   // Abrindo de arquivo local o Chromium não manda nenhum — sem isso o player dá erro 153.
   // Endereço do site (battlecord.config.json). Sem domínio ainda: usa o do servidor, ou um provisório.
   const cfg = (() => { try { return require('../battlecord.config.json'); } catch { return {}; } })();
-  const WEB_ORIGIN = (process.env.BATTLECORD_WEB_ORIGIN || cfg.webOrigin || cfg.apiUrl || 'http://localhost:4000').replace(/\/$/, '');
+  let WEB_ORIGIN = (process.env.BATTLECORD_WEB_ORIGIN || cfg.webOrigin || cfg.apiUrl || 'http://localhost:4000').replace(/\/$/, '');
+  // Servidor escolhido na tela "Conectar a um servidor" (app instalado sem domínio configurado)
+  ipcMain.on('app:server-origin', (_e, url) => {
+    if (!cfg.webOrigin && !process.env.BATTLECORD_WEB_ORIGIN && /^https?:\/\/[^/]+/.test(url || '')) WEB_ORIGIN = new URL(url).origin;
+  });
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
     (details, callback) => {
