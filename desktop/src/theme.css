@@ -1,5 +1,5 @@
 :root {
-  /* SafeCord — azul claro + branco. Duas versões das superfícies:
+  /* BattleCord — azul claro + branco. Duas versões das superfícies:
      escuro azulado (padrão do :root) e claro ([data-mode="light"]).
      A cor de destaque (--accent…) vem do tema escolhido e vale pros dois modos. */
   --bg-void: #070C16;      /* moldura do app (atrás dos painéis) */

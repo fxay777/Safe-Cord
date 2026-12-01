@@ -59,8 +59,8 @@ export function searchEmojis(emojis, query, limit = 200) {
 }
 
 // Tom de pele (0 = padrão amarelo, 1..5 = clara → escura) e recentes ficam salvos no aparelho
-const TONE_KEY = 'safecord_emoji_tone';
-const RECENT_KEY = 'safecord_emoji_recent';
+const TONE_KEY = 'battlecord_emoji_tone';
+const RECENT_KEY = 'battlecord_emoji_recent';
 export function getTone() { try { return Number(localStorage.getItem(TONE_KEY)) || 0; } catch { return 0; } }
 export function setTone(t) { try { localStorage.setItem(TONE_KEY, String(t)); } catch { /* ok */ } }
 export function withTone(e, tone) { return tone && e.skins?.[tone - 1] ? e.skins[tone - 1] : e.u; }

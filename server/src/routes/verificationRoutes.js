@@ -187,7 +187,7 @@ router.post('/submit', (req, res) => {
   const dup = db.prepare(
     "SELECT 1 FROM seller_verifications WHERE user_id != ? AND status IN ('pending','approved') AND (cpf_hash = ? OR (cnpj_hash IS NOT NULL AND cnpj_hash = ?))"
   ).get(req.user.id, row.cpf_hash, row.cnpj_hash);
-  if (dup) return res.status(409).json({ error: 'Esse CPF/CNPJ já está ligado a outra loja no SafeCord' });
+  if (dup) return res.status(409).json({ error: 'Esse CPF/CNPJ já está ligado a outra loja no BattleCord' });
 
   db.prepare(`UPDATE seller_verifications SET status = 'pending', submitted_at = ?, terms_accepted_at = ?,
     reject_reason = NULL, reject_sections = '[]', updated_at = ? WHERE user_id = ?`).run(Date.now(), Date.now(), Date.now(), req.user.id);

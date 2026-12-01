@@ -6,8 +6,20 @@ const path = require('path');
 // entrava na call, via todo mundo, mas não ouvia ninguém. Precisa vir antes do app ficar pronto.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-// SAFECORD_USE_DIST=1 abre a versão compilada mesmo sem empacotar (usado nos testes do app)
-const isDev = !app.isPackaged && process.env.SAFECORD_USE_DIST !== '1';
+// O app se chamava SafeCord: o Electron guarda login e preferências numa pasta com o nome do app.
+// Na primeira vez como BattleCord, copia a pasta antiga pra nova (senão todo mundo seria deslogado).
+{
+  const fs = require('fs');
+  const target = app.getPath('userData');
+  const base = path.dirname(target);
+  const legacy = ['safecord-desktop', 'SafeCord'].map((n) => path.join(base, n)).find((p) => p !== target && fs.existsSync(p));
+  if (legacy && !fs.existsSync(path.join(target, 'Local Storage'))) {
+    try { fs.cpSync(legacy, target, { recursive: true, force: false, errorOnExist: false }); } catch (e) { console.warn('[migração] não deu pra copiar os dados do SafeCord:', e.message); }
+  }
+}
+
+// BATTLECORD_USE_DIST=1 abre a versão compilada mesmo sem empacotar (usado nos testes do app)
+const isDev = !app.isPackaged && process.env.BATTLECORD_USE_DIST !== '1';
 
 // ─── Compartilhamento de tela ───────────────────────────────────────────────
 // No Electron, navigator.mediaDevices.getDisplayMedia() NÃO funciona sozinho: o processo
@@ -27,7 +39,7 @@ ipcMain.handle('screen:get-sources', async () => {
     fetchWindowIcons: true,
   });
   return sources
-    .filter((s) => s.name !== 'SafeCord') // não mostra a própria janela do app
+    .filter((s) => s.name !== 'BattleCord') // não mostra a própria janela do app
     .map((s) => ({
       id: s.id,
       name: s.name,
@@ -70,7 +82,7 @@ function createWindow() {
     minWidth: 940,
     minHeight: 600,
     backgroundColor: '#070C16',
-    title: 'SafeCord',
+    title: 'BattleCord',
     icon: path.join(__dirname, 'icon.png'),
     titleBarStyle: 'hiddenInset',
     webPreferences: {
@@ -92,7 +104,9 @@ function createWindow() {
 
   // Player do YouTube (música nas calls): o YouTube exige que o app se identifique pelo Referer.
   // Abrindo de arquivo local o Chromium não manda nenhum — sem isso o player dá erro 153.
-  const WEB_ORIGIN = process.env.SAFECORD_WEB_ORIGIN || 'https://safecord.app';
+  // Endereço do site (battlecord.config.json). Sem domínio ainda: usa o do servidor, ou um provisório.
+  const cfg = (() => { try { return require('../battlecord.config.json'); } catch { return {}; } })();
+  const WEB_ORIGIN = (process.env.BATTLECORD_WEB_ORIGIN || cfg.webOrigin || cfg.apiUrl || 'http://localhost:4000').replace(/\/$/, '');
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
     (details, callback) => {

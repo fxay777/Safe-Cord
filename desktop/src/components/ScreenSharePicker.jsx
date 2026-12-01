@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ScreenShareIcon, CloseIcon } from './Icons';
 import { SCREEN_QUALITIES } from '../useVoiceChannel';
 
-const PREF_KEY = 'safecord_screen_prefs';
+const PREF_KEY = 'battlecord_screen_prefs';
 function loadPrefs() {
   try { return { quality: '1080p30', withAudio: false, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { return { quality: '1080p30', withAudio: false }; }
 }
@@ -10,8 +10,8 @@ function loadPrefs() {
 // Seletor de tela/janela no estilo do Discord. No app desktop lista as telas e janelas;
 // no navegador só escolhe a qualidade e o próprio navegador mostra o seletor dele depois.
 export default function ScreenSharePicker({ loadSources, onPick, onClose }) {
-  const desktop = Boolean(window.safecord?.isDesktop);
-  const audioPossible = !desktop || window.safecord?.platform === 'win32';
+  const desktop = Boolean(window.battlecord?.isDesktop);
+  const audioPossible = !desktop || window.battlecord?.platform === 'win32';
   const [prefs, setPrefs] = useState(loadPrefs);
   const savePrefs = (next) => { setPrefs(next); try { localStorage.setItem(PREF_KEY, JSON.stringify(next)); } catch { /* ok */ } };
   const [sources, setSources] = useState(desktop ? null : []);
@@ -26,7 +26,7 @@ export default function ScreenSharePicker({ loadSources, onPick, onClose }) {
       setSources(list || []);
       setError('');
     } catch (err) {
-      setError('Não foi possível listar suas telas. No macOS, libere "Gravação de Tela" pro SafeCord nas Preferências do Sistema.');
+      setError('Não foi possível listar suas telas. No macOS, libere "Gravação de Tela" pro BattleCord nas Preferências do Sistema.');
       setSources([]);
     }
   }

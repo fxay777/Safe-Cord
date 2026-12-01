@@ -1,7 +1,19 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 
-const db = new Database(path.join(__dirname, '..', 'safecord.db'));
+const fs = require('fs');
+
+// Banco: DB_PATH ou server/battlecord.db. Quem já tinha o banco do tempo do SafeCord
+// (safecord.db) tem ele renomeado na primeira vez — nada se perde.
+const DB_FILE = process.env.DB_PATH || path.join(__dirname, '..', 'battlecord.db');
+const LEGACY_DB = path.join(__dirname, '..', 'safecord.db');
+if (!process.env.DB_PATH && !fs.existsSync(DB_FILE) && fs.existsSync(LEGACY_DB)) {
+  for (const ext of ['', '-wal', '-shm']) {
+    if (fs.existsSync(LEGACY_DB + ext)) fs.renameSync(LEGACY_DB + ext, DB_FILE + ext);
+  }
+  console.log('[db] banco do SafeCord renomeado para battlecord.db');
+}
+const db = new Database(DB_FILE);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
 
@@ -24,7 +36,7 @@ const ensureUserColumns = () => {
     ['verification_code', 'TEXT'],
     ['verification_expires', 'INTEGER'],
     ['verification_sent_at', 'INTEGER'],
-    // --- Assinatura (SafeCord Pro, comprada via Stripe) ---
+    // --- Assinatura (BattleCord Pro, comprada via Stripe) ---
     ['pro_until', 'INTEGER'], // timestamp em que a assinatura expira; null = não é Pro
     ['last_seen_at', 'INTEGER'], // quando a última conexão caiu — "Visto há 1h" na lista de membros
     ['pronouns', "TEXT NOT NULL DEFAULT ''"],      // ex.: ela/dela
@@ -270,7 +282,7 @@ CREATE TABLE IF NOT EXISTS purchases (
 );
 
 -- ─── Mercado (lojas dos microempreendedores) ───────────────────────────────
--- O pagamento cai na conta do SafeCord; cada pedido guarda quanto é do vendedor
+-- O pagamento cai na conta do BattleCord; cada pedido guarda quanto é do vendedor
 -- (seller_cents) e a taxa da plataforma (fee_cents). O repasse é manual (payouts).
 CREATE TABLE IF NOT EXISTS stores (
   id TEXT PRIMARY KEY,
@@ -411,7 +423,7 @@ CREATE INDEX IF NOT EXISTS idx_server_sounds ON server_sounds(server_id);
 
 // ─── Mercado Pago dos vendedores (pagamento direto / split) ─────────────────
 // O vendedor conecta a conta dele (OAuth). Cada venda é cobrada no nome dele e o
-// Mercado Pago separa a taxa do SafeCord (marketplace_fee) automaticamente.
+// Mercado Pago separa a taxa do BattleCord (marketplace_fee) automaticamente.
 db.exec(`
 CREATE TABLE IF NOT EXISTS seller_mp_accounts (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -628,8 +640,8 @@ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_tag ON users(usern
 // o upsert atualiza bancos antigos que ainda tinham emoji guardado.
 const DEFAULT_BADGES = [
   { id: 'verified', name: 'Email verificado', description: 'Confirmou o endereço de email.', icon: 'verified', color: '#34D399', price_cents: null, purchasable: 0, position: 0 },
-  { id: 'founder', name: 'Fundador', description: 'Esteve aqui desde o começo do SafeCord.', icon: 'crown', color: '#F0B429', price_cents: null, purchasable: 0, position: 1 },
-  { id: 'pro', name: 'SafeCord Pro', description: 'Assinante do SafeCord Pro.', icon: 'diamond', color: '#3A9BFF', price_cents: null, purchasable: 0, position: 2 },
+  { id: 'founder', name: 'Fundador', description: 'Esteve aqui desde o começo do BattleCord.', icon: 'crown', color: '#F0B429', price_cents: null, purchasable: 0, position: 1 },
+  { id: 'pro', name: 'BattleCord Pro', description: 'Assinante do BattleCord Pro.', icon: 'diamond', color: '#3A9BFF', price_cents: null, purchasable: 0, position: 2 },
   { id: 'early', name: 'Pioneiro', description: 'Entrou nos primeiros dias.', icon: 'rocket', color: '#38BDF8', price_cents: null, purchasable: 0, position: 3 },
   { id: 'supporter', name: 'Apoiador', description: 'Apoiou o projeto com uma compra.', icon: 'heart', color: '#FB7185', price_cents: 990, purchasable: 1, position: 4 },
   { id: 'star', name: 'Estrela', description: 'Insígnia dourada de destaque.', icon: 'star', color: '#F0B429', price_cents: 1490, purchasable: 1, position: 5 },

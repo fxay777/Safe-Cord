@@ -27,7 +27,7 @@ export default function AuthScreen({ onAuth }) {
 
   return (
     <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Text style={styles.brand}>🛡️ SafeCord</Text>
+      <Text style={styles.brand}>🛡️ BattleCord</Text>
       <Text style={styles.tagline}>
         {mode === 'login' ? 'Bem-vindo de volta à sua sala.' : 'Crie sua conta e chame a galera.'}
       </Text>

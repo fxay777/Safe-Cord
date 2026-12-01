@@ -88,7 +88,7 @@ export default function SellerDashboard({ api, user, config, refreshKey, onOpenP
         <Tile icon={<PackageIcon size={17} />} label="Pedidos pra enviar" value={summary.to_ship} highlight={summary.to_ship > 0} />
       </div>
       <div style={s.feeNote}>
-        O SafeCord fica com {config?.feePercent ?? 10}% do valor dos produtos (o frete é todo seu).{' '}
+        O BattleCord fica com {config?.feePercent ?? 10}% do valor dos produtos (o frete é todo seu).{' '}
         {data.mercadopago?.connected
           ? 'Cada venda cai direto na sua conta do Mercado Pago, já sem a taxa — o prazo pra sacar é o do Mercado Pago.'
           : 'Produto digital libera na hora; físico libera quando o comprador confirma o recebimento (ou 14 dias depois do envio). O repasse vai pra conta/Pix verificados.'}
@@ -563,7 +563,7 @@ function ConnectMercadoPago({ api, status, onChanged, variant }) {
         <div style={{ fontSize: 12.5, color: 'var(--text-mid)', marginTop: 3, lineHeight: 1.45 }}>
           {status?.expired
             ? 'Conecte de novo pra voltar a receber direto. Até lá, suas vendas entram no repasse por Pix.'
-            : 'Sem esperar repasse: o dinheiro cai na sua conta e a taxa do SafeCord sai automaticamente. A conta precisa estar no mesmo CPF/CNPJ da verificação.'}
+            : 'Sem esperar repasse: o dinheiro cai na sua conta e a taxa do BattleCord sai automaticamente. A conta precisa estar no mesmo CPF/CNPJ da verificação.'}
         </div>
         {waiting && <div style={{ fontSize: 12, color: 'var(--accent)', marginTop: 6, fontWeight: 600 }}>Esperando você autorizar na página do Mercado Pago…</div>}
         {error && <div style={{ ...ui.error, marginTop: 8 }}>{error}</div>}
@@ -698,8 +698,8 @@ function StoreSettings({ api, store, verification, mercadopago, onSaved, onOpenV
         )}
         <div style={{ fontSize: 12, color: 'var(--text-low)', lineHeight: 1.5 }}>
           {verification?.status === 'approved'
-            ? 'Conta verificada. Pra trocar de conta, fale com o suporte do SafeCord — por segurança, ela passa por uma nova verificação.'
-            : verification?.status === 'pending' ? 'Em análise pela equipe do SafeCord.' : 'Complete a verificação pra liberar os repasses.'}
+            ? 'Conta verificada. Pra trocar de conta, fale com o suporte do BattleCord — por segurança, ela passa por uma nova verificação.'
+            : verification?.status === 'pending' ? 'Em análise pela equipe do BattleCord.' : 'Complete a verificação pra liberar os repasses.'}
         </div>
         {['draft', 'rejected'].includes(verification?.status) && (
           <button type="button" style={ui.btnPrimary} onClick={onOpenVerification}><ShieldCheckIcon size={15} /> {legacy ? 'Verificar minha loja' : 'Continuar verificação'}</button>

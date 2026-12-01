@@ -222,7 +222,7 @@ export default function ProfileEditModal({
         <div style={styles.formCol}>
           <div style={styles.header}>
             <h2 style={styles.title}>Editar perfil</h2>
-            <div style={styles.subtitle}>É assim que a galera te vê no SafeCord</div>
+            <div style={styles.subtitle}>É assim que a galera te vê no BattleCord</div>
           </div>
 
           <div style={styles.tabs}>

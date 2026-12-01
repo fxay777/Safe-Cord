@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-const STORAGE_KEY = 'safecord_settings';
+const STORAGE_KEY = 'battlecord_settings';
 
 function hexToRgb(hex) {
   const clean = hex.replace('#', '');
@@ -18,9 +18,9 @@ function shadeHex(hex, percent) {
 }
 
 // Temas em degradê — cada um vira o gradiente de botões, banners e realces do app inteiro
-// (igual aos "Temas coloridos" do Discord Nitro, só que com paleta própria do SafeCord).
+// (igual aos "Temas coloridos" do Discord Nitro, só que com paleta própria do BattleCord).
 export const ACCENT_PRESETS = [
-  { id: 'safecord', label: 'SafeCord', accent: '#1E7BFF', accentSecondary: '#6FB1FF' },
+  { id: 'battlecord', label: 'BattleCord', accent: '#1E7BFF', accentSecondary: '#6FB1FF' },
   { id: 'skyblue', label: 'Azul Claro', accent: '#22C4E8', accentSecondary: '#7FE8FF' },
   { id: 'aurora', label: 'Aurora', accent: '#16C7B3', accentSecondary: '#8C7BFA' },
   { id: 'sunset', label: 'Pôr do Sol', accent: '#F0654F', accentSecondary: '#F0B429' },
@@ -57,7 +57,7 @@ function withDerived(theme) {
 }
 
 const DEFAULT_SETTINGS = {
-  themePresetId: 'safecord',
+  themePresetId: 'battlecord',
   themeVersion: 4,
   mode: 'dark', // 'light' | 'dark' | 'system'
   customAccent: null, // { accent, accentSecondary } | null — sobrepõe o preset quando definido
@@ -89,7 +89,7 @@ function loadSettings() {
     // num estado que nunca batia com nenhum tile — parecia que clicar não fazia nada.
     // Visual novo (v2): quem ainda estava no tema padrão antigo passa pro azul da logo nova.
     if ((parsed.themeVersion || 1) < 2) {
-      if (!parsed.themePresetId || parsed.themePresetId === 'skyblue') merged.themePresetId = 'safecord';
+      if (!parsed.themePresetId || parsed.themePresetId === 'skyblue') merged.themePresetId = 'battlecord';
     }
     // v3: visual azul claro + branco — quem vem de versões antigas começa no tema claro
     // v4: layout novo (azul-marinho) — volta todo mundo pro escuro uma vez; dá pra trocar em Aparência

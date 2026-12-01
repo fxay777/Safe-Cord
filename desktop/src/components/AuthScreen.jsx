@@ -67,9 +67,9 @@ export default function AuthScreen({ onAuth, onCancel }) {
         {/* MARCA */}
         <div style={styles.brand}>
           <div style={styles.logoWrap}>
-            <img src={logo} alt="SafeCord" style={styles.logo} draggable={false} />
+            <img src={logo} alt="BattleCord" style={styles.logo} draggable={false} />
           </div>
-          <div style={styles.brandName}>SafeCord</div>
+          <div style={styles.brandName}>BattleCord</div>
           <div style={styles.brandSub}>Conecte. Converse. Compartilhe.</div>
         </div>
 
@@ -84,7 +84,7 @@ export default function AuthScreen({ onAuth, onCancel }) {
           <h1 style={styles.title}>{isLogin ? 'Bem-vindo de volta' : 'Crie sua conta'}</h1>
           <p style={styles.subtitle}>
             {onCancel
-              ? 'Entre com outra conta SafeCord — a atual continua salva.'
+              ? 'Entre com outra conta BattleCord — a atual continua salva.'
               : isLogin
                 ? 'Entre na sua conta para continuar.'
                 : 'Leva menos de um minuto. Bora!'}

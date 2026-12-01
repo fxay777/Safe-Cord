@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { loadYouTubeApi, fmtTime } from './youtube';
 import { MusicIcon, PlayIcon, PauseIcon, SkipIcon, QueueIcon, CloseIcon, TrashIcon, VolumeIcon, ExternalLinkIcon, ChevronDownIcon } from '../Icons';
 
-const VOL_KEY = 'safecord_music_volume';
+const VOL_KEY = 'battlecord_music_volume';
 const DRIFT_LIMIT = 1.2; // segundos de diferença tolerados antes de corrigir
 
 /**
@@ -89,7 +89,7 @@ export default function MusicPlayer({ music, open, onClose, deafened, roomLabel 
           },
           onError: (e) => {
             const cur = musicRef.current.state?.current;
-            setPlayerError([101, 150].includes(e.data) ? 'Esse vídeo não pode tocar fora do YouTube' : e.data === 153 ? 'O YouTube não reconheceu o app (Referer) — atualize o SafeCord' : 'O YouTube não conseguiu tocar esse vídeo');
+            setPlayerError([101, 150].includes(e.data) ? 'Esse vídeo não pode tocar fora do YouTube' : e.data === 153 ? 'O YouTube não reconheceu o app (Referer) — atualize o BattleCord' : 'O YouTube não conseguiu tocar esse vídeo');
             if (cur) musicRef.current.reportError(cur.id, e.data);
           },
         },

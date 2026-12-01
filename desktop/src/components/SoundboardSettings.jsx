@@ -81,7 +81,7 @@ export default function SoundboardSettings({ api, server }) {
 
       <div style={st.group}>
         <Toggle label="Todo mundo pode tocar sons" hint="Desligado: só quem tem a permissão 'Gerenciar soundboard'." on={data.settings.everyone} onChange={(v) => setSetting({ everyone: v })} />
-        <Toggle label="Usar os sons padrão do SafeCord" hint={`${defaults.length || 8} sons prontos: palmas, buzina, moeda…`} on={data.settings.defaults} onChange={(v) => setSetting({ defaults: v })} />
+        <Toggle label="Usar os sons padrão do BattleCord" hint={`${defaults.length || 8} sons prontos: palmas, buzina, moeda…`} on={data.settings.defaults} onChange={(v) => setSetting({ defaults: v })} />
       </div>
 
       <div style={st.groupTitle}>Adicionar som ({own.length}/{data.limits.max})</div>

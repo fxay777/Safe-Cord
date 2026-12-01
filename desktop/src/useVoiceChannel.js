@@ -302,7 +302,7 @@ export function useVoiceChannel(socket) {
       setLastSound({ ...snd, at: Date.now() });
       if (deafenedRef.current) return;
       let userVol = 0.7;
-      try { const v = Number(localStorage.getItem('safecord_soundboard_volume')); if (!Number.isNaN(v) && localStorage.getItem('safecord_soundboard_volume') !== null) userVol = v / 100; } catch { /* padrão */ }
+      try { const v = Number(localStorage.getItem('battlecord_soundboard_volume')); if (!Number.isNaN(v) && localStorage.getItem('battlecord_soundboard_volume') !== null) userVol = v / 100; } catch { /* padrão */ }
       const el = new Audio(snd.url.startsWith('http') ? snd.url : `${API_BASE}${snd.url}`);
       el.volume = Math.max(0, Math.min(1, (snd.volume / 100) * userVol * (outputVolumeRef.current || 1)));
       if (outputDeviceIdRef.current && typeof el.setSinkId === 'function') el.setSinkId(outputDeviceIdRef.current).catch(() => {});
@@ -386,8 +386,8 @@ export function useVoiceChannel(socket) {
   // Lista telas/janelas pro seletor (só existe no app desktop; no navegador retorna null
   // e o próprio navegador mostra o seletor dele).
   const getScreenSources = useCallback(async () => {
-    if (!window.safecord?.getScreenSources) return null;
-    return window.safecord.getScreenSources();
+    if (!window.battlecord?.getScreenSources) return null;
+    return window.battlecord.getScreenSources();
   }, []);
 
   // Pede a tela (ou uma janela) e manda o vídeo pra todo mundo na call.
@@ -406,7 +406,7 @@ export function useVoiceChannel(socket) {
 
     let stream;
     try {
-      if (sourceId && window.safecord?.isDesktop) {
+      if (sourceId && window.battlecord?.isDesktop) {
         const video = {
           mandatory: {
             chromeMediaSource: 'desktop',
@@ -415,7 +415,7 @@ export function useVoiceChannel(socket) {
           },
         };
         // Som do sistema: só o Windows entrega (loopback)
-        const audio = withAudio && window.safecord.platform === 'win32' ? { mandatory: { chromeMediaSource: 'desktop' } } : false;
+        const audio = withAudio && window.battlecord.platform === 'win32' ? { mandatory: { chromeMediaSource: 'desktop' } } : false;
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio, video });
         } catch (err) {
@@ -430,8 +430,8 @@ export function useVoiceChannel(socket) {
       }
     } catch (err) {
       if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') return; // cancelou
-      setError(window.safecord?.platform === 'darwin'
-        ? 'Não foi possível capturar a tela. No macOS, libere "Gravação de Tela" pro SafeCord em Ajustes do Sistema › Privacidade.'
+      setError(window.battlecord?.platform === 'darwin'
+        ? 'Não foi possível capturar a tela. No macOS, libere "Gravação de Tela" pro BattleCord em Ajustes do Sistema › Privacidade.'
         : 'Não foi possível iniciar o compartilhamento de tela.');
       throw err;
     }
@@ -472,9 +472,9 @@ export function useVoiceChannel(socket) {
   stopScreenShareRef.current = stopScreenShare;
 
   // Diagnóstico (sem dados pessoais): estado de cada conexão e o que está sendo enviado.
-  // Útil pra suporte: no console do app, rode __safecordVoiceStats()
+  // Útil pra suporte: no console do app, rode __battlecordVoiceStats()
   if (typeof window !== 'undefined') {
-    window.__safecordVoiceStats = () => [...peersRef.current.entries()].map(([id, pc]) => ({
+    window.__battlecordVoiceStats = () => [...peersRef.current.entries()].map(([id, pc]) => ({
       peer: id, ice: pc.iceConnectionState, signaling: pc.signalingState, connection: pc.connectionState,
       sending: pc.getSenders().filter((x) => x.track).map((x) => `${x.track.kind}:${x.track.readyState}`),
       receiving: pc.getReceivers().filter((x) => x.track).map((x) => `${x.track.kind}:${x.track.readyState}:${x.track.muted ? 'muted' : 'live'}`),

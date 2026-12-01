@@ -61,6 +61,7 @@ const YT = (id) => `https://www.youtube.com/watch?v=${id}`;
   const anaItem = beto.st.last.queue.find((q) => q.videoId === 'aaaaaaaaaa1');
   ok(/só tira/.test((await emit(beto, 'music:control', { action: 'remove', itemId: anaItem.id })).error || ''), 'Beto não tira a música da Ana');
   ok((await emit(ana, 'music:control', { action: 'remove', itemId: anaItem.id })).ok, 'Ana tira a própria música da fila');
+  await wait(120); // espera a fila nova chegar pro Beto antes de ler
   await emit(dono, 'music:control', { action: 'move', itemId: beto.st.last.queue[2].id, position: 0 }); await wait(80);
   ok(beto.st.last.queue[0].videoId === 'aaaaaaaaaa3', 'dono reordena a fila');
 

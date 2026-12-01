@@ -1,7 +1,7 @@
 {
-  "name": "safecord-server",
+  "name": "battlecord-server",
   "version": "1.0.0",
-  "description": "Backend do SafeCord - API REST + WebSocket + sinalização de voz",
+  "description": "Backend do BattleCord - API REST + WebSocket + sinalização de voz",
   "main": "src/index.js",
   "type": "commonjs",
   "scripts": {

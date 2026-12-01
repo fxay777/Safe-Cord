@@ -101,11 +101,11 @@ function PayoutsAdmin({ api, refreshKey }) {
         <div style={st.tile}>
           <CheckIcon size={18} style={{ color: 'var(--success)' }} />
           <div style={st.tileValue}>{brl(data.totals.fee_cents)}</div>
-          <div style={st.tileLabel}>Taxas do SafeCord ({data.feePercent}%)</div>
+          <div style={st.tileLabel}>Taxas do BattleCord ({data.feePercent}%)</div>
         </div>
       </div>
       <div style={st.note}>
-        O dinheiro das vendas cai na conta do Mercado Pago do SafeCord. Pague cada loja pela chave Pix dela e clique em
+        O dinheiro das vendas cai na conta do Mercado Pago do BattleCord. Pague cada loja pela chave Pix dela e clique em
         "Registrar repasse" — isso zera o saldo liberado e avisa o vendedor.
       </div>
 

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import UserBar from './UserBar';
 import VoiceBar from './VoiceBar';
 import { TrashIcon, SpeakerIcon, GearIcon, CheckIcon, HashIcon, ChevronDownIcon, UserPlusIcon, ImageIcon, PlusIcon, UsersIcon, TicketIcon, LockIcon, MegaphoneIcon, ForumIcon, CalendarIcon, ClockIcon } from './Icons';
-import SafeCordMark from './SafeCordMark';
+import BattleCordMark from './BattleCordMark';
 import { resolveAssetUrl } from '../api';
 
 const CHANNEL_TYPES = [
@@ -314,9 +314,9 @@ export default function ChannelSidebar({
   return (
     <div style={styles.wrap}>
       <div style={styles.brand}>
-        <SafeCordMark size={22} />
+        <BattleCordMark size={22} />
         <div style={{ minWidth: 0 }}>
-          <div style={styles.brandName}>SafeCord</div>
+          <div style={styles.brandName}>BattleCord</div>
           <div style={styles.brandTagline}>Conecte. Converse. Compartilhe.</div>
         </div>
       </div>

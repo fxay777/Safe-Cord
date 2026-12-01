@@ -885,7 +885,7 @@ function Members({ api, server, members, roles, user, canAssign, canModerate, is
 function Invites({ server, canRegenerate, onRegenerateInvite }) {
   const [copied, setCopied] = useState(null);
   const [busy, setBusy] = useState(false);
-  const message = `Entra no meu servidor "${server.name}" no SafeCord! Código de convite: ${server.invite_code}`;
+  const message = `Entra no meu servidor "${server.name}" no BattleCord! Código de convite: ${server.invite_code}`;
   function copy(text, which) { navigator.clipboard?.writeText(text); setCopied(which); setTimeout(() => setCopied(null), 1500); }
 
   return (

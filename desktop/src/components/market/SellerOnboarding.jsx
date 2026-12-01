@@ -7,7 +7,7 @@ import { errorText, ui } from './marketUtils';
 
 // ─── Abrir loja: passo a passo com verificação do vendedor ──────────────────
 // Loja → Seus dados → Documento → Rosto (prova de vida) → Conta bancária → Revisão.
-// Tudo que é sensível vai criptografado pro servidor e só a equipe do SafeCord vê.
+// Tudo que é sensível vai criptografado pro servidor e só a equipe do BattleCord vê.
 
 const STEPS = [
   { id: 'loja', label: 'Loja', hint: 'Nome, categoria e contato', Icon: StoreIcon },
@@ -86,7 +86,7 @@ export default function SellerOnboarding({ api, user, store, verification, onCha
         </div>
         <div style={st.secureNote}>
           <LockIcon size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-          <span>Seus documentos e dados bancários ficam criptografados. Só a equipe de verificação do SafeCord vê — compradores nunca.</span>
+          <span>Seus documentos e dados bancários ficam criptografados. Só a equipe de verificação do BattleCord vê — compradores nunca.</span>
         </div>
         {store && onExit && (
           <button type="button" style={{ ...ui.btnGhost, width: '100%' }} onClick={onExit}>Voltar pra minha loja</button>
@@ -626,7 +626,7 @@ function BankStep({ api, v, options, onSaved }) {
 
   return (
     <>
-      <StepHeader title="Onde você recebe" text="A conta precisa estar no seu nome (ou no CNPJ da sua empresa). É pra ela que o SafeCord manda o dinheiro das suas vendas." />
+      <StepHeader title="Onde você recebe" text="A conta precisa estar no seu nome (ou no CNPJ da sua empresa). É pra ela que o BattleCord manda o dinheiro das suas vendas." />
       <div style={st.grid}>
         <Field label="Banco" span={2} error={bad('bank_code') && error}>
           <select style={inputStyle(bad('bank_code'))} value={bank.bank_code} onChange={set('bank_code')}>
@@ -725,7 +725,7 @@ function ReviewStep({ api, v, store, options, onEdit, onSubmitted }) {
 
   return (
     <>
-      <StepHeader title="Confira e envie" text="Depois de enviar, a equipe do SafeCord analisa em até 2 dias úteis. Enquanto isso você já pode cadastrar produtos — eles aparecem quando a loja for aprovada." />
+      <StepHeader title="Confira e envie" text="Depois de enviar, a equipe do BattleCord analisa em até 2 dias úteis. Enquanto isso você já pode cadastrar produtos — eles aparecem quando a loja for aprovada." />
       <div style={st.reviewList}>
         {rows.map(([id, label, value], i) => (
           <div key={`${id}-${i}`} style={st.reviewRow}>
@@ -740,7 +740,7 @@ function ReviewStep({ api, v, store, options, onEdit, onSubmitted }) {
       <label style={st.terms}>
         <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} style={{ marginTop: 2, accentColor: 'var(--accent)' }} />
         <span>
-          Confirmo que as informações são verdadeiras e que a conta bancária é minha (ou da minha empresa). Autorizo o SafeCord a usar
+          Confirmo que as informações são verdadeiras e que a conta bancária é minha (ou da minha empresa). Autorizo o BattleCord a usar
           meus dados, a foto do documento e as fotos do meu rosto <strong>só para verificar minha identidade e prevenir fraudes</strong>,
           conforme a LGPD. Concordo em vender apenas produtos permitidos por lei e entendo que a loja pode ser suspensa se algo for falso.
         </span>
@@ -768,7 +768,7 @@ function StatusScreen({ v, onExit }) {
       <div style={{ ...st.text, maxWidth: 440, textAlign: 'center' }}>
         {approved
           ? 'Sua loja já aparece no Mercado com o selo de vendedor verificado.'
-          : 'A equipe do SafeCord está conferindo seus documentos. Leva até 2 dias úteis — você recebe um aviso aqui assim que terminar.'}
+          : 'A equipe do BattleCord está conferindo seus documentos. Leva até 2 dias úteis — você recebe um aviso aqui assim que terminar.'}
       </div>
       {!approved && (
         <div style={st.timeline}>

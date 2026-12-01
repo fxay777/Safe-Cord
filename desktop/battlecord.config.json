@@ -1,0 +1,5 @@
+{
+  "_leia": "Endereços do BattleCord em produção. Quando tiver domínio, preencha os dois e gere o instalador de novo (npm run dist). Vazio = o instalador não é gerado, pra nunca sair um app apontando pro lugar errado.",
+  "apiUrl": "",
+  "webOrigin": ""
+}

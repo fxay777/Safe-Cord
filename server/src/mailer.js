@@ -8,7 +8,7 @@ const SMTP_HOST = process.env.SMTP_HOST;
 const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
 const SMTP_USER = process.env.SMTP_USER;
 const SMTP_PASS = process.env.SMTP_PASS;
-const MAIL_FROM = process.env.MAIL_FROM || 'SafeCord <nao-responda@safecord.app>';
+const MAIL_FROM = process.env.MAIL_FROM || 'BattleCord <nao-responda@battlecord.app>';
 
 const smtpConfigured = Boolean(SMTP_HOST && SMTP_USER && SMTP_PASS);
 
@@ -34,7 +34,7 @@ function verificationEmailHtml({ username, code }) {
       <tr><td align="center">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#161C25;border:1px solid #262E3B;border-radius:20px;overflow:hidden;">
           <tr><td style="padding:28px 28px 8px;">
-            <div style="font-size:20px;font-weight:700;color:#EAF2F1;letter-spacing:-0.3px;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#1A75FF;margin-right:8px;vertical-align:middle;"></span>SafeCord</div>
+            <div style="font-size:20px;font-weight:700;color:#EAF2F1;letter-spacing:-0.3px;"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#1A75FF;margin-right:8px;vertical-align:middle;"></span>BattleCord</div>
             <p style="margin:14px 0 0;color:#9FB0AE;font-size:14px;line-height:1.55;">
               Oi, <strong style="color:#EAF2F1;">${escapeHtml(username)}</strong>! Use o código abaixo pra confirmar seu email e liberar sua conta.
             </p>
@@ -79,8 +79,8 @@ async function sendVerificationEmail({ to, username, code }) {
   await transporter.sendMail({
     from: MAIL_FROM,
     to,
-    subject: `${code} é o seu código do SafeCord`,
-    text: `Oi, ${username}! Seu código de verificação do SafeCord é ${code}. Ele vale por 30 minutos.`,
+    subject: `${code} é o seu código do BattleCord`,
+    text: `Oi, ${username}! Seu código de verificação do BattleCord é ${code}. Ele vale por 30 minutos.`,
     html: verificationEmailHtml({ username, code }),
   });
 

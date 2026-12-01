@@ -12,9 +12,9 @@ const {
   upload, uploadDigital, saveProductImage, saveStoreImage, digitalFilePath, removeIfLocalUpload, MAX_DIGITAL_BYTES,
 } = require('../uploads');
 
-// ─── Mercado do SafeCord ────────────────────────────────────────────────────
+// ─── Mercado do BattleCord ────────────────────────────────────────────────────
 // Microempreendedores abrem uma loja e vendem produtos físicos ou digitais.
-// O comprador paga pelo Stripe na conta do SafeCord; cada pedido guarda a parte do
+// O comprador paga pelo Stripe na conta do BattleCord; cada pedido guarda a parte do
 // vendedor e a taxa da plataforma. O admin repassa o saldo manualmente (Pix etc.)
 // e registra o repasse aqui.
 
@@ -557,13 +557,13 @@ router.post('/checkout', async (req, res) => {
   try {
     const items = [{
       title: product.title,
-      description: `Vendido por ${store.name} no SafeCord`,
+      description: `Vendido por ${store.name} no BattleCord`,
       unitCents: product.price_cents,
       quantity,
       ...(images[0] && APP_URL.startsWith('https://') ? { imageUrl: `${APP_URL}${images[0]}` } : {}),
     }];
     if (shipping > 0) items.push({ title: 'Frete', unitCents: shipping, quantity: 1 });
-    // Vendedor com Mercado Pago conectado: cobra na conta dele, taxa do SafeCord separada na hora
+    // Vendedor com Mercado Pago conectado: cobra na conta dele, taxa do BattleCord separada na hora
     const sellerToken = await mpConnect.sellerToken(store.owner_id);
     const checkout = await payments.createCheckout({
       reference: orderId,

@@ -9,9 +9,9 @@ node_modules/
 **/.env
 
 # === Banco de dados local (SQLite) ===
-server/safecord.db
-server/safecord.db-shm
-server/safecord.db-wal
+server/battlecord.db
+server/battlecord.db-shm
+server/battlecord.db-wal
 *.db
 *.db-shm
 *.db-wal
@@ -49,3 +49,9 @@ Thumbs.db
 
 # arquivos de produtos digitais (privados, nunca versionar)
 server/private-files/
+server/safecord.db
+server/safecord.db-shm
+server/safecord.db-wal
+desktop/release/
+server/downloads/*
+!server/downloads/.gitkeep

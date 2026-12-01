@@ -52,7 +52,7 @@ export default function ServerRail({ servers, activeId, onSelect, onCreate, onJo
       <div style={styles.pillWrap}>
         {friendsActive && <span style={styles.activeBar} />}
         <button type="button" style={styles.logoBtn} title="Início — amigos e conversas" onClick={onOpenFriends}>
-          <img src={logoSquare} alt="SafeCord" style={styles.logoImg} draggable={false} />
+          <img src={logoSquare} alt="BattleCord" style={styles.logoImg} draggable={false} />
           {pendingFriendRequests > 0 && <span style={styles.badge}>{pendingFriendRequests}</span>}
         </button>
       </div>

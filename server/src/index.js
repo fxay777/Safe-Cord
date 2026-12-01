@@ -50,7 +50,7 @@ app.use('/static/sounds', express.static(path.join(__dirname, '..', 'static', 's
 
 app.get('/api/sounds/defaults', (req, res) => res.json({ sounds: require('./soundboard').DEFAULT_SOUNDS }));
 
-app.get('/health', (req, res) => res.json({ ok: true, name: 'SafeCord API' }));
+app.get('/health', (req, res) => res.json({ ok: true, name: 'BattleCord API' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/servers/:serverId/tickets', ticketRoutes);
 app.use('/api/servers/:serverId/sounds', soundRoutes);
@@ -70,6 +70,11 @@ app.use('/api/market/verification', verificationRoutes);
 app.use('/api/market', marketRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/users', userRoutes);
+
+// Site do BattleCord, downloads do app e versão web (/app)
+const site = require('./site');
+site.mountSite(app);
+app.use(site.siteNotFound);
 
 // Rede de segurança: sem isso, um erro em QUALQUER rota (ex: um INSERT que viola uma
 // constraint) derruba o processo inteiro e todo mundo cai junto. Aqui o pedido falha
@@ -99,7 +104,7 @@ require('./routes/eventRoutes').startEventScheduler(io);
 
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {
-  console.log(`SafeCord API rodando em http://localhost:${PORT}`);
+  console.log(`BattleCord API rodando em http://localhost:${PORT}`);
   console.log(`   Email: ${isSmtpConfigured() ? 'SMTP configurado (ok)' : 'sem SMTP — códigos saem aqui no console'}`);
   const payProvider = require('./payments').providerLabel();
   console.log(`   Pagamentos: ${payProvider ? `${payProvider} configurado (ok)` : 'sem MERCADOPAGO_ACCESS_TOKEN — pagamentos desligados'}`);

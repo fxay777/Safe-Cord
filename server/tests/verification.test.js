@@ -86,7 +86,7 @@ const addr = { name: 'Bia', cep: '01310100', street: 'Rua A', number: '1', distr
   ok((await req('PUT', `${V}/bank`, bankFor(cpf), T)).s === 409, 'não dá pra editar em análise');
 
   // ── criptografia em repouso
-  const db = new Database(path.join(__dirname, '..', 'safecord.db'), { readonly: true });
+  const db = new Database(path.join(__dirname, '..', 'battlecord.db'), { readonly: true });
   const row = db.prepare('SELECT * FROM seller_verifications WHERE user_id = ?').get(seller.id);
   ok(row.data_enc && !row.data_enc.includes(cpf) && !Buffer.from(row.data_enc, 'base64').toString('latin1').includes(cpf), 'CPF não fica aberto no banco');
   const files = JSON.parse(row.files);

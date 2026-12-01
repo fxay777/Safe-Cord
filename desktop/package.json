@@ -1,14 +1,15 @@
 {
-  "name": "safecord-desktop",
+  "name": "battlecord-desktop",
   "version": "1.0.0",
-  "description": "SafeCord Desktop - cliente Electron",
+  "description": "BattleCord — converse, jogue e compartilhe com a sua comunidade",
   "main": "electron/main.js",
   "scripts": {
     "dev:vite": "vite",
     "dev:electron": "wait-on http://localhost:5173 && electron .",
     "dev": "concurrently -k \"npm:dev:vite\" \"npm:dev:electron\"",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dist": "node scripts/dist.js"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
@@ -22,7 +23,83 @@
     "@vitejs/plugin-react": "^4.3.1",
     "concurrently": "^8.2.2",
     "electron": "^31.3.1",
+    "electron-builder": "^25.1.8",
     "vite": "^5.4.1",
     "wait-on": "^7.2.0"
+  },
+  "productName": "BattleCord",
+  "author": {
+    "name": "BattleCord"
+  },
+  "homepage": "https://github.com/fxay777/Safe-Cord",
+  "build": {
+    "appId": "app.battlecord.desktop",
+    "productName": "BattleCord",
+    "copyright": "© BattleCord",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "battlecord.config.json",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "BattleCord",
+      "artifactName": "BattleCord-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.social-networking",
+      "icon": "build/icon.png",
+      "artifactName": "BattleCord-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "O BattleCord usa o microfone nas calls.",
+        "NSCameraUsageDescription": "O BattleCord usa a câmera nas chamadas de vídeo."
+      }
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network",
+      "icon": "build/icon.png",
+      "maintainer": "BattleCord",
+      "synopsis": "Converse, jogue e compartilhe com a sua comunidade",
+      "artifactName": "BattleCord-${version}.${ext}"
+    },
+    "publish": null
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fxay777/Safe-Cord.git"
   }
 }

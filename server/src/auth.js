@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
 
+// (o valor padrão abaixo ainda tem o nome antigo de propósito: mudar deslogaria todo mundo e
+// deixaria ilegíveis os documentos de vendedor já criptografados com ele)
 const JWT_SECRET = process.env.JWT_SECRET || 'safecord-dev-secret-troque-isso-em-producao';
 
 function signToken(user) {

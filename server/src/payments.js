@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-// ─── Pagamentos do SafeCord ─────────────────────────────────────────────────
+// ─── Pagamentos do BattleCord ─────────────────────────────────────────────────
 // Um lugar só pra cobrar, usado pela loja de Insígnias/Pro e pelo Mercado.
 //
 // Provedor principal: Mercado Pago (Checkout Pro) — o comprador paga com Pix, cartão ou
@@ -34,7 +34,7 @@ function providerLabel() {
 }
 
 // ─── Mercado Pago ───────────────────────────────────────────────────────────
-// token: por padrão o do SafeCord; no pagamento direto, o do vendedor (a venda é dele)
+// token: por padrão o do BattleCord; no pagamento direto, o do vendedor (a venda é dele)
 async function mp(method, path, body, token = MP_TOKEN) {
   const res = await fetch(`${MP_API}${path}`, {
     method,
@@ -71,7 +71,7 @@ function returnUrls() {
 async function createCheckout({ reference, items, metadata = {}, split = null }) {
   const which = provider();
   // split: { sellerToken, feeCents, notifyTag } → cobra na conta do vendedor e o Mercado Pago
-  // separa a taxa do SafeCord sozinho (marketplace_fee). Só existe no Mercado Pago.
+  // separa a taxa do BattleCord sozinho (marketplace_fee). Só existe no Mercado Pago.
   if (which === 'mercadopago') {
     const notify = `${APP_URL}/api/payments/mercadopago/webhook?source_news=webhooks${split?.notifyTag ? `&s=${encodeURIComponent(split.notifyTag)}` : ''}`;
     const preference = await mp('POST', '/checkout/preferences', {
@@ -89,7 +89,7 @@ async function createCheckout({ reference, items, metadata = {}, split = null })
       // O Mercado Pago só aceita voltar sozinho e mandar webhook pra endereços públicos (https)
       ...(PUBLIC_HTTPS ? { auto_return: 'approved', notification_url: notify } : {}),
       ...(split ? { marketplace_fee: Number((split.feeCents / 100).toFixed(2)) } : {}),
-      statement_descriptor: 'SAFECORD',
+      statement_descriptor: 'BATTLECORD',
     }, split?.sellerToken || MP_TOKEN);
     return { url: preference.init_point, providerRef: preference.id, provider: which };
   }

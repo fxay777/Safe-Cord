@@ -1,103 +1,99 @@
-# 🛡️ SafeCord
+# BattleCord
 
-Um app de chat estilo Discord, feito do zero: servidores com canais de texto e voz,
-conversas diretas e em grupo, chamadas com compartilhamento de tela, verificação de
-email, nicks com `#0000`, insígnias e loja.
+Chat, call e comunidade num lugar só, pra quem joga junto. Servidores com canais de texto,
+voz, avisos e fórum; chamadas com tela compartilhada e música sincronizada; cargos com
+hierarquia; tickets; eventos; e um mercado com vendedores verificados.
 
 ```
-safecord/
-├── server/     → API REST + WebSocket (Node, Express, Socket.io, SQLite)
-├── desktop/    → App de PC (Electron + React + Vite)
-└── mobile/     → App de celular (Expo / React Native)
+battlecord/
+├── server/   → API + WebSocket + site + downloads (Node, Express, Socket.io, SQLite)
+├── desktop/  → App de computador e versão web (Electron + React + Vite)
+├── site/     → Site público (página inicial, download, termos, privacidade, diretrizes)
+└── mobile/   → App de celular (Expo / React Native) — em desenvolvimento
 ```
 
-## Rodando
-
-### 1. Backend (precisa estar rodando pra qualquer coisa funcionar)
+## Rodando no seu computador
 
 ```bash
-cd server
-npm install
-cp .env.example .env     # opcional, mas recomendado
-npm run dev
+cd server && npm install && cp .env.example .env && npm run dev   # http://localhost:4000
+cd desktop && npm install && npm run dev                          # app em modo desenvolvimento
 ```
 
-Sobe em `http://localhost:4000` e usa SQLite (arquivo criado sozinho) — **não precisa
-instalar banco de dados nenhum**. Ao iniciar, ele diz no console se email e pagamentos
-estão configurados.
+Com o servidor rodando:
 
-### 2. Desktop
+| Endereço | O que é |
+|---|---|
+| `http://localhost:4000/` | Site do BattleCord |
+| `http://localhost:4000/download` | Página de download (detecta o sistema da pessoa) |
+| `http://localhost:4000/app/` | O app no navegador (rode `npm run build` no `desktop` antes) |
+| `http://localhost:4000/download/windows` | Baixa o instalador direto (`windows`, `mac`, `mac-intel`, `linux`, `deb`) |
+
+SQLite é criado sozinho (`server/battlecord.db`) — não precisa instalar banco nenhum.
+
+## Quando tiver o domínio
+
+Hoje o BattleCord não tem domínio, então o app de computador **não sabe pra onde se conectar**
+quando instalado — e isso é de propósito: o instalador se recusa a ser gerado sem endereço,
+pra nunca sair um app falando com o servidor errado.
+
+1. Coloque o servidor no ar com HTTPS no seu domínio (ex.: `https://battlecord.com.br`).
+2. Preencha `desktop/battlecord.config.json`:
+   ```json
+   { "apiUrl": "https://battlecord.com.br", "webOrigin": "https://battlecord.com.br" }
+   ```
+3. No `server/.env`: `APP_URL`, `MAIL_FROM` (com o e-mail do domínio) e `CONTACT_EMAIL`
+   (aparece nos Termos e na Privacidade).
+4. Gere os instaladores de novo (abaixo).
+
+## Gerando o instalador
 
 ```bash
 cd desktop
-npm install
-npm run dev
+npm run dist            # instalador do sistema em que você está
 ```
 
-### 3. Mobile
-
-```bash
-cd mobile
-npm install
-npm start
-```
-
-> No emulador Android troque `localhost` por `10.0.2.2` em `mobile/src/api.js`.
-> Num celular físico, use o IP da sua máquina na rede (ex: `192.168.0.15`).
-
-## O que tem pronto
-
-**Contas e perfil**
-- Cadastro com **email + verificação por código de 6 dígitos**
-- **Nicks estilo Discord**: dois "joao" podem existir, o que identifica é `joao#1234`
-- Login por nome, por `nome#0000` ou por email
-- Perfil com apelido, bio, foto, banner, cor, status (online/ausente/não perturbe/invisível),
-  música do Spotify e contas conectadas
-- **Insígnias** no perfil e ao lado do nome nas mensagens
-
-**Conversas**
-- Servidores com categorias, canais de texto e voz, cargos e permissões
-- **Conversas diretas e em grupo** (até 10 pessoas, com nome e avatar em mosaico)
-- **Anexar imagem e vídeo** (otimizados no servidor), **emoji picker**, "digitando…",
-  contador de não lidas
-
-**Voz e vídeo**
-- Canais de voz por WebRTC (malha), com mudo, ensurdecer, escolha de microfone/saída,
-  controle de volume e sons de entrar/sair
-- **Compartilhamento de tela de verdade** (`getDisplayMedia`), com aviso de quem está
-  compartilhando e player pra assistir
-- Servidores STUN + TURN de reserva, pra funcionar em redes mais fechadas
-
-**Loja**
-- SafeCord Pro e insígnias compráveis, via **Stripe Checkout** (modo teste)
-
-## Configuração opcional (`server/.env`)
-
-Tudo abaixo é opcional — sem nada configurado o app funciona, só com essas partes em
-modo de desenvolvimento. O `.env.example` tem o passo a passo de cada uma.
-
-| Variável | Pra quê | Sem ela |
+| Rodando em | Sai | Onde o site oferece |
 |---|---|---|
-| `SMTP_*` | Enviar o email de verificação | O código aparece no console do servidor **e já vem preenchido na tela** |
-| `STRIPE_SECRET_KEY` | Pagamentos de verdade (use a `sk_test_`) | A loja aparece, mas comprar avisa que falta configurar |
-| `SPOTIFY_*` | Busca de música no perfil | Só essa busca fica indisponível |
-| `JWT_SECRET` | Assinar os tokens de login | Usa um valor padrão — **troque antes de colocar no ar** |
+| Windows | `BattleCord-Setup-x.y.z.exe` | `/download/windows` |
+| Mac | `.dmg` Apple Silicon e Intel | `/download/mac`, `/download/mac-intel` |
+| Linux | `.AppImage` e `.deb` | `/download/linux`, `/download/deb` |
 
-No modo de teste do Stripe, use o cartão `4242 4242 4242 4242`, qualquer validade futura
-e CVC `123`. Nada é cobrado de verdade.
+O script compila o app, gera o instalador e **publica sozinho** em `server/downloads/`,
+atualizando `latest.json` (versão, tamanho e SHA-256 que o site mostra). A versão antiga
+de cada sistema é apagada. Pra lançar uma versão nova, aumente `version` em
+`desktop/package.json` e rode de novo. O Windows precisa ser gerado num Windows e o Mac
+num Mac. Sem assinatura de código o Windows mostra o aviso "Editor desconhecido" e o Mac
+pede pra abrir pelo botão direito — pra tirar isso é preciso um certificado (Windows) e
+uma conta de desenvolvedor Apple (Mac).
 
-## Antes de colocar no ar
+## Editando o site
 
-1. Troque o `JWT_SECRET` por um valor aleatório e forte
-2. Configure SMTP (senão ninguém consegue verificar o email de verdade)
-3. Troque a chave do Stripe de `sk_test_` pra `sk_live_` e configure o webhook
-4. Troque o SQLite por Postgres se esperar bastante gente
-5. Publique o backend em algum host e aponte `API_URL` (em `desktop/src/api.js` e
-   `mobile/src/api.js`) pra ele
+As páginas ficam em `site/src/` (cabeçalho e rodapé em `_head.html` e `_foot.html`).
+Depois de mexer, rode `python3 site/build.py` pra montar os arquivos finais.
+As fotos do app em `site/assets/img/` são telas reais, geradas pelo script de testes.
 
-## Próximos passos possíveis
+## Configuração (`server/.env`)
 
-- Chamada de vídeo com câmera (a base de WebRTC já está pronta, falta a track de vídeo da webcam)
-- Anexos no mobile (hoje só o desktop)
-- Notificações push
-- Editar e apagar mensagens, reações com emoji
+Tudo é opcional pra rodar localmente — o `.env.example` explica cada item.
+
+| Variável | Pra quê |
+|---|---|
+| `JWT_SECRET` | Assina os logins. **Troque antes de colocar no ar.** |
+| `DATA_ENCRYPTION_KEY` | Criptografa documentos e dados bancários de vendedores |
+| `SMTP_*`, `MAIL_FROM` | E-mail de verificação (sem isso o código aparece no console) |
+| `MERCADOPAGO_*`, `MARKET_FEE_PERCENT` | Pagamentos do mercado e taxa do BattleCord |
+| `APP_URL` | Endereço público (retorno do Mercado Pago) |
+| `CONTACT_EMAIL` | E-mail de contato mostrado no site |
+| `DB_PATH`, `DOWNLOADS_DIR` | Onde ficam o banco e os instaladores (padrão: dentro de `server/`) |
+
+## Testes
+
+`server/tests/` tem os testes da API (rodam contra o servidor ligado). Os testes de tela
+(navegador e app de computador) ficam fora do repositório.
+
+## Antes de lançar
+
+- `JWT_SECRET` e `DATA_ENCRYPTION_KEY` fortes e guardados em lugar seguro
+- SMTP configurado, Mercado Pago em produção, HTTPS no domínio
+- Revisar os Termos, a Privacidade e as Diretrizes com um advogado
+- Backup diário do `battlecord.db` e da pasta `server/uploads`

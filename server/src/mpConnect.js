@@ -6,7 +6,7 @@ const kyc = require('./sellerVerification');
 
 // ─── Conectar a conta Mercado Pago do vendedor (OAuth) ──────────────────────
 // Com a conta conectada, cada venda é cobrada no nome do vendedor e o dinheiro cai
-// direto pra ele; o Mercado Pago separa a taxa do SafeCord (marketplace_fee) sozinho.
+// direto pra ele; o Mercado Pago separa a taxa do BattleCord (marketplace_fee) sozinho.
 //
 // Precisa de uma aplicação "Marketplace" no painel de desenvolvedores do Mercado Pago:
 //   MERCADOPAGO_CLIENT_ID e MERCADOPAGO_CLIENT_SECRET (credenciais da aplicação),
@@ -53,9 +53,9 @@ function startConnect(userId) {
 /** Volta do Mercado Pago: troca o code pelo token e guarda (criptografado). */
 async function finishConnect(code, state) {
   const row = state && db.prepare('SELECT * FROM mp_oauth_states WHERE state = ?').get(String(state));
-  if (!row) return { error: 'Link expirado ou já usado. Volte no SafeCord e clique em conectar de novo.' };
+  if (!row) return { error: 'Link expirado ou já usado. Volte no BattleCord e clique em conectar de novo.' };
   db.prepare('DELETE FROM mp_oauth_states WHERE state = ?').run(row.state); // uso único
-  if (Date.now() - row.created_at > STATE_TTL_MS) return { error: 'Link expirado. Volte no SafeCord e tente de novo.' };
+  if (Date.now() - row.created_at > STATE_TTL_MS) return { error: 'Link expirado. Volte no BattleCord e tente de novo.' };
   if (!code) return { error: 'Você não autorizou a conexão.' };
 
   let tok;

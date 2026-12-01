@@ -11,8 +11,14 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      const t = await AsyncStorage.getItem('safecord_token');
-      const u = await AsyncStorage.getItem('safecord_user');
+      // Migra o login do tempo do SafeCord
+      for (const k of ['token', 'user']) {
+        const old = await AsyncStorage.getItem(`safecord_${k}`);
+        if (old && !(await AsyncStorage.getItem(`battlecord_${k}`))) await AsyncStorage.setItem(`battlecord_${k}`, old);
+        if (old) await AsyncStorage.removeItem(`safecord_${k}`);
+      }
+      const t = await AsyncStorage.getItem('battlecord_token');
+      const u = await AsyncStorage.getItem('battlecord_user');
       if (t && u) {
         setToken(t);
         setUser(JSON.parse(u));
@@ -22,8 +28,8 @@ export default function App() {
   }, []);
 
   async function handleAuth(newToken, newUser) {
-    await AsyncStorage.setItem('safecord_token', newToken);
-    await AsyncStorage.setItem('safecord_user', JSON.stringify(newUser));
+    await AsyncStorage.setItem('battlecord_token', newToken);
+    await AsyncStorage.setItem('battlecord_user', JSON.stringify(newUser));
     setToken(newToken);
     setUser(newUser);
   }

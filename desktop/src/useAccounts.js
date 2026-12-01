@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const ACCOUNTS_KEY = 'safecord_accounts';
-const ACTIVE_KEY = 'safecord_active_id';
+const ACCOUNTS_KEY = 'battlecord_accounts';
+const ACTIVE_KEY = 'battlecord_active_id';
 
 // Migra o formato antigo (um único token/usuário salvo) pro novo formato de lista,
-// pra quem já tinha o SafeCord instalado não perder a sessão.
+// pra quem já tinha o BattleCord instalado não perder a sessão.
 function migrateLegacySession() {
-  const legacyToken = localStorage.getItem('safecord_token');
-  const legacyUserRaw = localStorage.getItem('safecord_user');
+  const legacyToken = localStorage.getItem('battlecord_token');
+  const legacyUserRaw = localStorage.getItem('battlecord_user');
   if (!legacyToken || !legacyUserRaw) return [];
   try {
     const legacyUser = JSON.parse(legacyUserRaw);
-    localStorage.removeItem('safecord_token');
-    localStorage.removeItem('safecord_user');
+    localStorage.removeItem('battlecord_token');
+    localStorage.removeItem('battlecord_user');
     return [{ token: legacyToken, user: legacyUser }];
   } catch {
     return [];

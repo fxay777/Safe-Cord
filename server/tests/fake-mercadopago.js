@@ -65,7 +65,7 @@ http.createServer((req, res) => {
     if (!owner) return send(401, { message: 'invalid access token' });
     if (req.method === 'GET' && url.pathname === '/users/me') {
       const s = sellers.get(owner);
-      return s ? send(200, { id: Number(s.id), nickname: s.nickname, identification: s.identification }) : send(200, { id: 1, nickname: 'SAFECORD' });
+      return s ? send(200, { id: Number(s.id), nickname: s.nickname, identification: s.identification }) : send(200, { id: 1, nickname: 'BATTLECORD' });
     }
     if (req.method === 'POST' && url.pathname === '/checkout/preferences') {
       const p = JSON.parse(body); const id = `pref_${prefs.length + 1}`;

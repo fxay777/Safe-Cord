@@ -110,7 +110,7 @@ function validatePersonal(body) {
   if (!br.isValidCPF(personal.cpf)) return { error: 'CPF inválido', field: 'cpf' };
   const age = br.ageFrom(personal.birth_date);
   if (age === null || age > 120) return { error: 'Data de nascimento inválida', field: 'birth_date' };
-  if (age < 18) return { error: 'É preciso ter 18 anos ou mais para vender no SafeCord', field: 'birth_date' };
+  if (age < 18) return { error: 'É preciso ter 18 anos ou mais para vender no BattleCord', field: 'birth_date' };
   if (!br.isValidPhone(personal.phone)) return { error: 'Celular inválido — use DDD + número', field: 'phone' };
 
   let business = null;

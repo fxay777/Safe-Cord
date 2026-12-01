@@ -135,7 +135,7 @@ export default function ShopModal({ api, user, onClose, onUserUpdated }) {
 
           {!loading && tab === 'loja' && (
             <>
-              {/* HERO — SafeCord Pro */}
+              {/* HERO — BattleCord Pro */}
               {pro && (
                 <div style={styles.hero}>
                   <div style={styles.heroGlowA} />
@@ -145,7 +145,7 @@ export default function ShopModal({ api, user, onClose, onUserUpdated }) {
 
                   <div style={styles.heroContent}>
                     <div style={styles.heroKicker}>{isPro ? `Ativo até ${proUntil}` : 'Assinatura'}</div>
-                    <div style={styles.heroTitle}>SafeCord <span style={styles.heroTitleAccent}>Pro</span></div>
+                    <div style={styles.heroTitle}>BattleCord <span style={styles.heroTitleAccent}>Pro</span></div>
                     <div style={styles.heroDesc}>{pro.description}</div>
 
                     <div style={styles.perks}>

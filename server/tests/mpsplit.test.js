@@ -51,7 +51,7 @@ async function authorize(t, identification) {
   const st1 = (await req('GET', '/market/mp/status', null, seller.token)).d;
   ok(st1.connected && /^VENDEDOR/.test(st1.nickname), 'status: conectado, com o apelido da conta');
 
-  const db = new Database(path.join(__dirname, '..', 'safecord.db'), { readonly: true });
+  const db = new Database(path.join(__dirname, '..', 'battlecord.db'), { readonly: true });
   const acc = db.prepare('SELECT tokens_enc FROM seller_mp_accounts WHERE user_id = ?').get(seller.id);
   ok(acc && !acc.tokens_enc.includes('APP_USR'), 'token do vendedor fica criptografado no banco');
 
@@ -67,7 +67,7 @@ async function authorize(t, identification) {
   const co = await req('POST', '/market/checkout', { productId: prod.id, address: addr }, buyer.token);
   ok(co.s === 200 && co.d.checkoutUrl, 'checkout criado');
   const pref = (await fake('/__prefs')).d.at(-1);
-  ok(pref.owner !== 'platform' && pref.marketplace_fee === 10 && pref.external_reference === co.d.orderId, 'cobrança na conta do VENDEDOR com taxa do SafeCord (R$10 = 10% do produto, sem frete)');
+  ok(pref.owner !== 'platform' && pref.marketplace_fee === 10 && pref.external_reference === co.d.orderId, 'cobrança na conta do VENDEDOR com taxa do BattleCord (R$10 = 10% do produto, sem frete)');
 
   // webhook com pagamento na conta errada / valor menor é ignorado
   const sellerMpId = String(st1.mp_user_id);
@@ -98,7 +98,7 @@ async function authorize(t, identification) {
 
   // renovação automática do token perto de vencer
   db.close();
-  const w = new Database(path.join(__dirname, '..', 'safecord.db'));
+  const w = new Database(path.join(__dirname, '..', 'battlecord.db'));
   w.prepare('UPDATE seller_mp_accounts SET expires_at = ? WHERE user_id = ?').run(Date.now() + 86400000, seller.id);
   w.close();
   const before = (await fake('/__refreshes')).d.refreshes;
@@ -110,7 +110,7 @@ async function authorize(t, identification) {
   await req('POST', '/market/mp/disconnect', null, seller.token);
   const co4 = await req('POST', '/market/checkout', { productId: prod.id, address: addr }, buyer.token);
   const p4 = (await fake('/__prefs')).d.at(-1);
-  ok(co4.s === 200 && p4.owner === 'platform' && p4.marketplace_fee === undefined, 'desconectado: cobrança volta pra conta do SafeCord (repasse manual)');
+  ok(co4.s === 200 && p4.owner === 'platform' && p4.marketplace_fee === undefined, 'desconectado: cobrança volta pra conta do BattleCord (repasse manual)');
 
   console.log(fails ? `\n${fails} FALHA(S)` : '\nTUDO OK');
 })();

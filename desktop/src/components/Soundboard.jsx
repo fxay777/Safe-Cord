@@ -5,7 +5,7 @@ import { SearchIcon, CloseIcon, PlayCircleIcon, VolumeIcon } from './Icons';
 
 // Painel do soundboard (abre pela barra da call). Clique toca pra todo mundo na call;
 // o botãozinho de play escuta só pra você antes.
-const VOL_KEY = 'safecord_soundboard_volume';
+const VOL_KEY = 'battlecord_soundboard_volume';
 const readVol = () => { try { const v = localStorage.getItem(VOL_KEY); return v === null ? 70 : Number(v); } catch { return 70; } };
 
 export default function Soundboard({ api, serverId, anchorRef, onPlay, onClose }) {

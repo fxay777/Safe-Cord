@@ -15,7 +15,7 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    console.error('SafeCord — erro capturado pelo ErrorBoundary:', error, info?.componentStack);
+    console.error('BattleCord — erro capturado pelo ErrorBoundary:', error, info?.componentStack);
   }
 
   render() {

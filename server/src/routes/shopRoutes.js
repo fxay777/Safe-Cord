@@ -18,7 +18,7 @@ const PRODUCTS = {
   pro_monthly: {
     id: 'pro_monthly',
     kind: 'subscription',
-    name: 'SafeCord Pro — 1 mês',
+    name: 'BattleCord Pro — 1 mês',
     description: 'Insígnia de diamante ao lado do seu nome por 30 dias e apoio direto ao projeto. Pagamento único, sem renovação automática.',
     amount_cents: 1990,
     icon: 'diamond',
@@ -114,12 +114,12 @@ router.post('/webhook', async (req, res) => {
 router.get('/return', (req, res) => {
   const state = { success: 'success', pending: 'pending' }[req.query.status] || 'cancel';
   const view = {
-    success: { color: '#34C77B', title: 'Pagamento concluído!', text: 'Pode fechar esta janela e voltar pro SafeCord — clique em "Já paguei" lá.', icon: '<path d="M5 12.5 10 17.5 19 7"/>' },
-    pending: { color: '#F0B429', title: 'Pagamento em processamento', text: 'Pix e boleto podem levar alguns minutos pra confirmar. Assim que cair, é só clicar em "Já paguei" no SafeCord.', icon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>' },
-    cancel: { color: '#8C9CB8', title: 'Pagamento não concluído', text: 'Nada foi cobrado. Pode fechar esta janela e tentar de novo no SafeCord.', icon: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-2"/>' },
+    success: { color: '#34C77B', title: 'Pagamento concluído!', text: 'Pode fechar esta janela e voltar pro BattleCord — clique em "Já paguei" lá.', icon: '<path d="M5 12.5 10 17.5 19 7"/>' },
+    pending: { color: '#F0B429', title: 'Pagamento em processamento', text: 'Pix e boleto podem levar alguns minutos pra confirmar. Assim que cair, é só clicar em "Já paguei" no BattleCord.', icon: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>' },
+    cancel: { color: '#8C9CB8', title: 'Pagamento não concluído', text: 'Nada foi cobrado. Pode fechar esta janela e tentar de novo no BattleCord.', icon: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-2"/>' },
   }[state];
   res.set('Content-Type', 'text/html; charset=utf-8').send(`<!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SafeCord</title></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BattleCord</title></head>
 <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,#0E1A33 0%,#08101F 45%,#050A14 100%);color:#EEF3FB;font-family:Inter,-apple-system,Segoe UI,Roboto,sans-serif;padding:20px;box-sizing:border-box;">
   <div style="text-align:center;max-width:400px;padding:32px 28px;background:linear-gradient(180deg,rgba(22,34,58,.75),rgba(12,20,38,.8));border:1px solid rgba(80,150,255,.35);border-radius:22px;box-shadow:0 0 50px rgba(30,123,255,.2);">
     <div style="margin:0 auto 14px;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:${view.color}22;">
@@ -175,7 +175,7 @@ router.post('/checkout', async (req, res) => {
   try {
     const checkout = await payments.createCheckout({
       reference: purchaseId,
-      items: [{ title: `SafeCord — ${product.name}`, description: product.description, unitCents: product.amount_cents, quantity: 1 }],
+      items: [{ title: `BattleCord — ${product.name}`, description: product.description, unitCents: product.amount_cents, quantity: 1 }],
       metadata: { kind: 'shop', userId: req.user.id, productId: product.id },
     });
 

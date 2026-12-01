@@ -1,8 +1,25 @@
 import axios from 'axios';
 import { io } from 'socket.io-client';
 
-// Troque pela URL do seu backend em produção
-export const API_URL = 'http://localhost:4000';
+import config from '../battlecord.config.json';
+
+/**
+ * Onde está o servidor do BattleCord (um lugar só: battlecord.config.json).
+ *  1. VITE_API_URL na hora do build (ex.: testes)
+ *  2. apiUrl do battlecord.config.json (instalador oficial)
+ *  3. Versão web aberta pelo próprio site (/app): o servidor é o mesmo endereço da página
+ *  4. Desenvolvimento: localhost:4000
+ */
+function resolveApiUrl() {
+  const fromEnv = import.meta.env?.VITE_API_URL;
+  if (fromEnv) return fromEnv.replace(/\/$/, '');
+  if (config.apiUrl) return config.apiUrl.replace(/\/$/, '');
+  if (typeof window !== 'undefined' && /^https?:$/.test(window.location.protocol) && window.location.pathname.startsWith('/app')) {
+    return window.location.origin;
+  }
+  return 'http://localhost:4000';
+}
+export const API_URL = resolveApiUrl();
 
 export function createApiClient(token) {
   return axios.create({

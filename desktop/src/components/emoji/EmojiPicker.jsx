@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { SearchIcon, ClockIcon, SmileyIcon, UserIcon, PawIcon, CupIcon, BallIcon, CarIcon, BulbIcon, HeartIcon, FlagIcon } from '../Icons';
 import { GROUPS, loadEmojis, searchEmojis, getTone, setTone, withTone, getRecent, pushRecent } from './emojiData';
 
-// Seletor de emoji próprio do SafeCord: funciona offline (emojis do sistema, nada de imagem
+// Seletor de emoji próprio do BattleCord: funciona offline (emojis do sistema, nada de imagem
 // baixada da internet), busca em português, recentes e tom de pele. Abre num portal, ancorado
 // no botão — não é cortado pelo layout.
 const TAB_ICONS = { recentes: ClockIcon, 0: SmileyIcon, 1: UserIcon, 3: PawIcon, 4: CupIcon, 6: BallIcon, 5: CarIcon, 7: BulbIcon, 8: HeartIcon, 9: FlagIcon };

@@ -155,7 +155,7 @@ function Explore({ api, refreshKey, onOpenProduct, onOpenStore }) {
         <div style={{ position: 'relative', zIndex: 1, maxWidth: 520 }}>
           <div style={styles.heroKicker}>Apoie quem empreende</div>
           <div style={styles.heroTitle}>Produtos feitos pela galera da comunidade</div>
-          <div style={styles.heroText}>Doces, artes, cursos, e-books, presets… pagamento seguro e entrega acompanhada pelo SafeCord.</div>
+          <div style={styles.heroText}>Doces, artes, cursos, e-books, presets… pagamento seguro e entrega acompanhada pelo BattleCord.</div>
         </div>
         <div style={styles.heroArt} aria-hidden="true">
           <span style={{ ...styles.heroBubble, width: 120, height: 120, right: 40, top: -20 }}><PackageIcon size={46} /></span>
@@ -299,7 +299,7 @@ function ProductModal({ api, productId, userId, onClose, onBuy, onOpenStore, onO
                 ) : (
                   <Fact icon={<DownloadIcon size={14} />} text="Download liberado assim que o pagamento cair" />
                 )}
-                <Fact icon={<ShieldCheckIcon size={14} />} text="Pagamento seguro pelo SafeCord" />
+                <Fact icon={<ShieldCheckIcon size={14} />} text="Pagamento seguro pelo BattleCord" />
                 {p.sales_count > 0 && <Fact icon={<CheckIcon size={14} />} text={`${p.sales_count} vendido(s)`} />}
               </div>
 
@@ -400,7 +400,7 @@ function CheckoutModal({ api, config, product, store, onClose, onDone }) {
   const [step, setStep] = useState('form'); // form | paying | done
   const [quantity, setQuantity] = useState(1);
   const [address, setAddress] = useState(() => {
-    try { return { ...EMPTY_ADDRESS, ...JSON.parse(localStorage.getItem('safecord_last_address') || '{}') }; } catch { return EMPTY_ADDRESS; }
+    try { return { ...EMPTY_ADDRESS, ...JSON.parse(localStorage.getItem('battlecord_last_address') || '{}') }; } catch { return EMPTY_ADDRESS; }
   });
   const [order, setOrder] = useState(null); // { orderId, devPayment, checkoutUrl }
   const [finalOrder, setFinalOrder] = useState(null);
@@ -437,7 +437,7 @@ function CheckoutModal({ api, config, product, store, onClose, onDone }) {
     try {
       const { data } = await api.post('/market/checkout', { productId: product.id, quantity, ...(physical ? { address } : {}) });
       if (physical) {
-        try { localStorage.setItem('safecord_last_address', JSON.stringify(address)); } catch { /* ignore */ }
+        try { localStorage.setItem('battlecord_last_address', JSON.stringify(address)); } catch { /* ignore */ }
       }
       setOrder(data);
       if (data.checkoutUrl) window.open(data.checkoutUrl, '_blank', 'noopener');
@@ -863,7 +863,7 @@ const styles = {
 function VerifiedBadge({ light }) {
   return (
     <span
-      title="O SafeCord conferiu o documento, o rosto e a conta bancária desse vendedor"
+      title="O BattleCord conferiu o documento, o rosto e a conta bancária desse vendedor"
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 7, fontSize: 11, fontWeight: 700, verticalAlign: 'middle',
         color: light ? '#fff' : 'var(--success)',

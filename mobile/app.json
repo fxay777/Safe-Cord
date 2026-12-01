@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "SafeCord",
-    "slug": "safecord",
+    "name": "BattleCord",
+    "slug": "battlecord",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -9,12 +9,12 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "O SafeCord precisa do microfone para chamadas de voz."
+        "NSMicrophoneUsageDescription": "O BattleCord precisa do microfone para chamadas de voz."
       }
     },
     "android": {
       "permissions": ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
-      "package": "com.safecord.app"
+      "package": "com.battlecord.app"
     },
     "plugins": ["@config-plugins/react-native-webrtc"]
   }

@@ -218,7 +218,7 @@ function ProfileTab({ user, onOpenProfile }) {
   return (
     <div>
       <h3 style={styles.sectionTitle}>Meu Perfil</h3>
-      <div style={styles.hint}>Como os outros te veem no SafeCord — nome, foto, bio, música fixada e contas conectadas.</div>
+      <div style={styles.hint}>Como os outros te veem no BattleCord — nome, foto, bio, música fixada e contas conectadas.</div>
 
       <div
         style={{
@@ -354,7 +354,7 @@ function VoiceTab({
 
       {permissionState !== 'granted' && (
         <div style={styles.permissionBanner}>
-          <span>O SafeCord precisa de acesso ao microfone pra listar seus dispositivos de áudio.</span>
+          <span>O BattleCord precisa de acesso ao microfone pra listar seus dispositivos de áudio.</span>
           <button type="button" style={styles.smallBtn} onClick={onRequestPermission}>
             Permitir acesso
           </button>
@@ -499,7 +499,7 @@ function AppearanceTab({ presets, activeTheme, isCustom, themePresetId, setPrese
       </div>
 
       <h3 style={{ ...styles.sectionTitle, marginTop: 26 }}>Temas coloridos</h3>
-      <div style={styles.hint}>Deixe o SafeCord do seu jeito — a cor escolhida vira o degradê de botões, banners e realces em todo o app.</div>
+      <div style={styles.hint}>Deixe o BattleCord do seu jeito — a cor escolhida vira o degradê de botões, banners e realces em todo o app.</div>
 
       <div style={styles.swatchGrid}>
         <button
@@ -553,7 +553,7 @@ function AppearanceTab({ presets, activeTheme, isCustom, themePresetId, setPrese
       <button
         type="button"
         style={styles.resetLink}
-        onClick={() => { setPreset('safecord'); setCustomOpen(false); }}
+        onClick={() => { setPreset('battlecord'); setCustomOpen(false); }}
       >
         Restaurar tema padrão
       </button>
@@ -563,7 +563,7 @@ function AppearanceTab({ presets, activeTheme, isCustom, themePresetId, setPrese
         <div style={styles.previewCard}>
           <div style={styles.previewAvatar}>SC</div>
           <div style={{ flex: 1 }}>
-            <div style={styles.previewMsgAuthor}>SafeCord <span style={styles.previewBadge}>ADMIN</span></div>
+            <div style={styles.previewMsgAuthor}>BattleCord <span style={styles.previewBadge}>ADMIN</span></div>
             <div style={styles.previewMsgText}>A nova cor fica assim no chat e nos botões <SparklesIcon size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /></div>
           </div>
           <button type="button" style={styles.previewBtn}>Ação</button>

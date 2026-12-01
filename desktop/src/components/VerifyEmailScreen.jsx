@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { verifyEmail, resendVerification, changeEmail } from '../api';
-import SafeCordMark from './SafeCordMark';
+import BattleCordMark from './BattleCordMark';
 import { SpaceBackground } from './AuthScreen';
 
 const CODE_LENGTH = 6;
@@ -109,8 +109,8 @@ export default function VerifyEmailScreen({ api, user, devCode, onVerified, onSk
       <SpaceBackground />
       <div style={styles.card}>
         <div style={styles.brand}>
-          <SafeCordMark size={30} />
-          <span style={styles.brandName}>SafeCord</span>
+          <BattleCordMark size={30} />
+          <span style={styles.brandName}>BattleCord</span>
         </div>
 
         <h1 style={styles.title}>Confirme seu email</h1>
