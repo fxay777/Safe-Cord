@@ -43,8 +43,37 @@ function compare(a, b) {
 }
 
 module.exports = { publish };
+/** Baixa os instaladores de uma release do GitHub (gerada pelo GitHub Actions) e confere o SHA-256. */
+async function fromGitHub(tag) {
+  const pkg = require('../package.json');
+  const repo = (pkg.repository?.url || '').match(/github\.com\/([^/]+\/[^/.]+)/)?.[1];
+  if (!repo) throw new Error('repository.url do package.json não aponta pro GitHub');
+  const version = tag ? tag.replace(/^desktop-v/, '') : pkg.version;
+  const base = `https://github.com/${repo}/releases/download/desktop-v${version}`;
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'battlecord-'));
+  const get = async (name) => {
+    const r = await fetch(`${base}/${name}`);
+    if (!r.ok) throw new Error(`${name}: ${r.status} (a release desktop-v${version} existe?)`);
+    return Buffer.from(await r.arrayBuffer());
+  };
+  const sums = (await get('SHA256SUMS.txt')).toString().trim().split('\n').map((l) => l.trim().split(/\s+/));
+  for (const [hash, name] of sums) {
+    process.stdout.write(`  baixando ${name}… `);
+    const buf = await get(name);
+    const got = crypto.createHash('sha256').update(buf).digest('hex');
+    if (got !== hash) throw new Error(`${name} veio diferente do esperado (SHA-256 não confere) — nada foi publicado`);
+    fs.writeFileSync(path.join(tmp, name), buf);
+    console.log(`${(buf.length / 1048576).toFixed(0)} MB ok`);
+  }
+  return tmp;
+}
+
+module.exports.fromGitHub = fromGitHub;
 if (require.main === module) {
-  const dir = path.resolve(process.argv[2] || path.join(__dirname, '..', 'release'));
-  const done = publish(dir);
-  console.log(done.length ? `✔ Publicado no servidor:\n  ${done.join('\n  ')}` : `✖ Nenhum instalador do BattleCord em ${dir}`);
+  (async () => {
+    const gh = process.argv.indexOf('--github');
+    const dir = gh >= 0 ? await fromGitHub(process.argv[gh + 1]) : path.resolve(process.argv[2] || path.join(__dirname, '..', 'release'));
+    const done = publish(dir);
+    console.log(done.length ? `✔ Publicado no servidor:\n  ${done.join('\n  ')}` : `✖ Nenhum instalador do BattleCord em ${dir}`);
+  })().catch((e) => { console.error(`✖ ${e.message}`); process.exit(1); });
 }

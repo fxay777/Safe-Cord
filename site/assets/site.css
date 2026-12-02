@@ -149,6 +149,12 @@ a { color: inherit; }
 .dl-row strong { display: block; font-size: 17px; }
 .dl-row span { color: var(--muted); font-size: 14.5px; }
 .dl-row .na { color: var(--muted); font-size: 14.5px; font-weight: 600; }
+.alt { margin: 14px 0 0; font-size: 14.5px; color: var(--muted); }
+.alt a { color: var(--text); font-weight: 600; }
+.howto { margin-top: 22px; padding: 14px 16px; border-radius: 14px; background: var(--night); border: 1px solid var(--line); font-size: 14.5px; color: #CBD4F0; }
+.howto strong { color: var(--text); }
+.howto ol { margin: 8px 0 0; padding-left: 20px; }
+.howto li + li { margin-top: 4px; }
 .hash { margin-top: 26px; font-size: 14px; color: var(--muted); }
 .hash summary { cursor: pointer; font-weight: 600; color: var(--text); }
 .hash code { display: block; margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--night); border: 1px solid var(--line); word-break: break-all; font-size: 12.5px; color: var(--text); }

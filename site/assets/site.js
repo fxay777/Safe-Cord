@@ -104,6 +104,20 @@
         btn.href = primary.url; btn.setAttribute('download', ''); btn.innerHTML = `${ICON_DL}<span>Baixar pra ${OS_NAME[os]}</span>`;
         hash.hidden = false;
         hash.querySelector('code').textContent = primary.sha256;
+        // Mac: não dá pra saber o chip pelo navegador — Apple Silicon na frente, Intel no link
+        if (os === 'mac' && find('mac-intel')?.available) {
+          const alt = main.querySelector('[data-dl-alt]');
+          alt.hidden = false;
+          alt.innerHTML = 'Mac com processador Intel (antes de 2020)? <a href="/download/mac-intel" download>Baixe a versão Intel</a>.';
+        }
+        const howto = main.querySelector('[data-dl-howto]');
+        const steps = {
+          windows: '<strong>Se o Windows avisar "O Windows protegeu o computador":</strong><ol><li>Clique em <b>Mais informações</b></li><li>Clique em <b>Executar assim mesmo</b></li></ol>O aviso aparece porque o BattleCord ainda é novo pro Windows. A instalação leva poucos segundos e o app abre sozinho.',
+          mac: '<strong>Na primeira vez que abrir no Mac:</strong><ol><li>Abra o arquivo baixado e arraste o BattleCord pra pasta <b>Aplicativos</b></li><li>Em Aplicativos, clique com o botão direito no BattleCord e escolha <b>Abrir</b></li><li>Se ainda pedir, vá em <b>Ajustes do Sistema → Privacidade e Segurança</b> e clique em <b>Abrir mesmo assim</b></li></ol>',
+          linux: '<strong>No Linux:</strong> marque o arquivo como executável (botão direito → Propriedades → Permitir executar) e abra com dois cliques.',
+          deb: '<strong>No Ubuntu, Debian e Mint:</strong> abra o arquivo .deb pra instalar pela central de programas, ou rode <b>sudo apt install ./BattleCord-*.deb</b>.',
+        }[primaryId];
+        if (steps) { howto.hidden = false; howto.innerHTML = steps; }
       } else {
         title.textContent = `A versão pra ${OS_NAME[os]} está chegando`;
         info.textContent = 'Enquanto isso, use no navegador — mesma conta, mesmos servidores, nada se perde quando o app sair.';

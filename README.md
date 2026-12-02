@@ -45,26 +45,40 @@ pra nunca sair um app falando com o servidor errado.
    (aparece nos Termos e na Privacidade).
 4. Gere os instaladores de novo (abaixo).
 
-## Gerando o instalador
+## Gerando os instaladores
+
+Quem gera é o **GitHub Actions** (aba Actions → "Instaladores do app"), em máquinas Windows, Mac
+e Linux de verdade, toda vez que algo em `desktop/` muda no `main`. O resultado vai pra
+release `desktop-v<versão>` do repositório, com os 5 instaladores e o `SHA256SUMS.txt`.
+
+| Sistema | Arquivo | Link do site |
+|---|---|---|
+| Windows | `BattleCord-Setup-x.y.z.exe` | `/download/windows` |
+| Mac (Apple Silicon) | `BattleCord-x.y.z-arm64.dmg` | `/download/mac` |
+| Mac (Intel) | `BattleCord-x.y.z-x64.dmg` | `/download/mac-intel` |
+| Linux | `.AppImage` e `.deb` | `/download/linux`, `/download/deb` |
+
+Pra levar pro servidor (confere o SHA-256 de cada arquivo antes de publicar):
 
 ```bash
 cd desktop
-npm run dist            # instalador do sistema em que você está
+node scripts/publish.js --github desktop-v1.0.0
 ```
 
-| Rodando em | Sai | Onde o site oferece |
-|---|---|---|
-| Windows | `BattleCord-Setup-x.y.z.exe` | `/download/windows` |
-| Mac | `.dmg` Apple Silicon e Intel | `/download/mac`, `/download/mac-intel` |
-| Linux | `.AppImage` e `.deb` | `/download/linux`, `/download/deb` |
+**Versão nova:** aumente `version` em `desktop/package.json`, faça push no `main`, espere a
+release aparecer (uns 10 minutos) e rode o comando acima com a versão nova. A antiga sai sozinha.
 
-O script compila o app, gera o instalador e **publica sozinho** em `server/downloads/`,
-atualizando `latest.json` (versão, tamanho e SHA-256 que o site mostra). A versão antiga
-de cada sistema é apagada. Pra lançar uma versão nova, aumente `version` em
-`desktop/package.json` e rode de novo. O Windows precisa ser gerado num Windows e o Mac
-num Mac. Sem assinatura de código o Windows mostra o aviso "Editor desconhecido" e o Mac
-pede pra abrir pelo botão direito — pra tirar isso é preciso um certificado (Windows) e
-uma conta de desenvolvedor Apple (Mac).
+**Sem domínio ainda**, o app instalado pergunta o endereço do servidor na primeira vez (dá pra
+trocar depois na tela de login). Com domínio, crie a variável `BATTLECORD_API_URL` em
+Settings → Secrets and variables → Actions → Variables: os próximos instaladores já saem com ele.
+
+Gerar no próprio computador também funciona (`npm run dist`, só o sistema em que você está).
+
+**Avisos na instalação:** sem certificado de assinatura, o Windows mostra "O Windows protegeu o
+computador" (Mais informações → Executar assim mesmo) e o Mac pede pra abrir pelo botão direito.
+A página de download explica isso. Pra tirar os avisos: certificado de assinatura de código
+(Windows) e conta de desenvolvedor Apple (Mac, US$ 99/ano) — depois é só configurar `CSC_LINK`
+e `CSC_KEY_PASSWORD` nos secrets do repositório.
 
 ## Editando o site
 
