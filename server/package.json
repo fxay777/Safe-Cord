@@ -6,7 +6,8 @@
   "type": "commonjs",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js"
+    "dev": "node --watch src/index.js",
+    "check-mercadopago": "node scripts/check-mercadopago.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

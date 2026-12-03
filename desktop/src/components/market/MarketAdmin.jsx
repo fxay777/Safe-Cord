@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { WalletIcon, CheckIcon, StoreIcon, TagIcon, CloseIcon, ShieldCheckIcon, AlertIcon } from '../Icons';
+import { WalletIcon, CheckIcon, StoreIcon, TagIcon, CloseIcon, ShieldCheckIcon, AlertIcon, GearIcon } from '../Icons';
 import VerificationAdmin from './VerificationAdmin';
 import { brl, StoreAvatar, formatDate, errorText, ui } from './marketUtils';
 
@@ -15,16 +15,16 @@ export default function MarketAdmin({ api, refreshKey }) {
   return (
     <div>
       <div style={st.adminTabs}>
-        {[['verificacoes', 'Verificações', ShieldCheckIcon], ['repasses', 'Repasses', WalletIcon]].map(([id, label, Icon]) => (
+        {[['verificacoes', 'Verificações', ShieldCheckIcon], ['repasses', 'Repasses', WalletIcon], ['pagamentos', 'Pagamentos', GearIcon]].map(([id, label, Icon]) => (
           <button key={id} type="button" onClick={() => setTab(id)} style={{ ...st.adminTab, ...(tab === id ? st.adminTabActive : {}) }}>
             <Icon size={15} /> {label}
             {id === 'verificacoes' && pending > 0 && <span style={st.badge}>{pending}</span>}
           </button>
         ))}
       </div>
-      {tab === 'verificacoes'
-        ? <VerificationAdmin api={api} refreshKey={refreshKey} onCountChange={setPending} />
-        : <PayoutsAdmin api={api} refreshKey={refreshKey} />}
+      {tab === 'verificacoes' && <VerificationAdmin api={api} refreshKey={refreshKey} onCountChange={setPending} />}
+      {tab === 'repasses' && <PayoutsAdmin api={api} refreshKey={refreshKey} />}
+      {tab === 'pagamentos' && <PaymentsStatus api={api} />}
     </div>
   );
 }
@@ -234,3 +234,65 @@ const st = {
   payoutRow: { ...ui.card, display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', borderRadius: 14, fontSize: 13 },
   confirmBox: { background: 'var(--bg-base)', border: '1px solid var(--border)', borderRadius: 16, padding: 14, textAlign: 'center' },
 };
+
+// ─── Pagamentos: o Mercado Pago está configurado? ───────────────────────────
+const LEVEL = {
+  ok: { color: 'var(--success, #34D399)', Icon: CheckIcon },
+  warn: { color: '#F0B429', Icon: AlertIcon },
+  error: { color: '#F87171', Icon: CloseIcon },
+};
+const STATE_COLOR = { ok: 'var(--success, #34D399)', test: '#F0B429', partial: '#F0B429', error: '#F87171', off: '#F87171' };
+
+function PaymentsStatus({ api }) {
+  const [data, setData] = useState(null);
+  const [testing, setTesting] = useState(false);
+  const [copied, setCopied] = useState('');
+  const load = useCallback((live) => {
+    if (live) setTesting(true);
+    return api.get(`/market/admin/payments-status${live ? '?live=1' : ''}`).then(({ data: d }) => setData(d)).catch(() => setData({ state: 'error', text: 'Não deu pra ler o status', items: [] })).finally(() => setTesting(false));
+  }, [api]);
+  useEffect(() => { load(false); }, [load]);
+  const copy = (txt) => { navigator.clipboard?.writeText(txt); setCopied(txt); setTimeout(() => setCopied(''), 1500); };
+  if (!data) return <div style={{ padding: 20, color: 'var(--text-low)' }}>Carregando…</div>;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }} data-payments-status={data.state}>
+      <div style={{ padding: '14px 16px', borderRadius: 14, border: `1px solid ${STATE_COLOR[data.state]}`, background: `color-mix(in srgb, ${STATE_COLOR[data.state]} 10%, transparent)`, display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>{data.text}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-mid)', marginTop: 3 }}>
+            {data.tested ? 'Chaves testadas agora no Mercado Pago.' : 'Isto lê o .env do servidor. Clique em "Testar chaves" pra conferir com o Mercado Pago.'}
+          </div>
+        </div>
+        <button type="button" onClick={() => load(true)} disabled={testing} style={{ padding: '9px 14px', borderRadius: 10, border: 'none', background: 'var(--accent)', color: '#fff', fontWeight: 700, cursor: 'pointer', opacity: testing ? 0.6 : 1 }} data-test-keys>
+          {testing ? 'Testando…' : 'Testar chaves'}
+        </button>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {data.items.map((i) => {
+          const { color, Icon } = LEVEL[i.level];
+          return (
+            <div key={i.key} style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--bg-elevated)' }}>
+              <Icon size={16} style={{ color, flexShrink: 0, marginTop: 2 }} />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>{i.label}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-mid)', marginTop: 2, wordBreak: 'break-word' }}>{i.detail}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ padding: '12px 14px', borderRadius: 12, border: '1px solid var(--border)' }}>
+        <div style={{ fontSize: 13, fontWeight: 750, marginBottom: 8 }}>Cadastre no painel do Mercado Pago (Suas integrações → sua aplicação)</div>
+        {[['URL de redirecionamento (OAuth)', data.redirectUri], ['Webhook — evento "Pagamentos"', data.webhookUrl]].map(([label, url]) => (
+          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11.5, color: 'var(--text-low)' }}>{label}</div>
+              <code style={{ fontSize: 12.5, wordBreak: 'break-all' }}>{url}</code>
+            </div>
+            <button type="button" onClick={() => copy(url)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--text-hi)', fontSize: 12, cursor: 'pointer' }}>{copied === url ? 'Copiado' : 'Copiar'}</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -659,6 +659,15 @@ function canReceivePayout(store) {
   return !store.requires_verification || kyc.isApproved(store.owner_id);
 }
 
+// Diagnóstico dos pagamentos pro painel do admin (?live=1 testa as chaves no Mercado Pago)
+router.get('/admin/payments-status', requireAdmin, async (req, res) => {
+  const mpStatus = require('../mpStatus');
+  const cfg = mpStatus.configChecks();
+  const live = req.query.live === '1' ? await mpStatus.liveChecks() : [];
+  const items = [...cfg.items, ...live];
+  res.json({ ...mpStatus.summarize(items), mode: cfg.mode, items, redirectUri: cfg.redirectUri, webhookUrl: cfg.webhookUrl, feePercent: cfg.feePercent, tested: req.query.live === '1' });
+});
+
 router.get('/admin/overview', requireAdmin, (req, res) => {
   const stores = db.prepare('SELECT * FROM stores ORDER BY created_at DESC').all();
   const list = stores.map((s) => ({

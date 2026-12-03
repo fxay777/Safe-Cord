@@ -101,6 +101,7 @@ const notifyUser = attachRealtime(io);
 app.set('notifyUser', notifyUser);
 app.set('io', io);
 require('./routes/eventRoutes').startEventScheduler(io);
+require('./mpConnect').startRenewalJob();
 
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {

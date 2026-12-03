@@ -42,6 +42,8 @@ http.createServer((req, res) => {
     if (req.method === 'POST' && url.pathname === '/oauth/token') {
       const f = Object.fromEntries(new URLSearchParams(body));
       if (f.client_id !== CLIENT_ID || f.client_secret !== CLIENT_SECRET) return send(401, { message: 'invalid client' });
+      // client_credentials: só confere se as chaves da aplicação existem (o "teste de chaves" usa isso)
+      if (f.grant_type === 'client_credentials') return send(200, { access_token: `APP_USR-app-${crypto.randomBytes(4).toString('hex')}`, token_type: 'bearer', expires_in: 21600 });
       let seller;
       if (f.grant_type === 'authorization_code') {
         const c = codes.get(f.code);

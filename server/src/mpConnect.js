@@ -151,4 +151,27 @@ async function tokenForStore(storeId) {
   return store ? sellerToken(store.owner_id) : null;
 }
 
-module.exports = { enabled, startConnect, finishConnect, sellerToken, disconnect, statusFor, tokenForStore, REDIRECT_URI };
+/**
+ * Renova com antecedência as conexões que vão vencer (o token do vendedor dura ~6 meses).
+ * Sem isso, quem passa meses sem vender descobriria a conexão vencida justo na hora da venda.
+ */
+async function renewExpiring() {
+  if (!enabled()) return { renewed: 0, failed: 0 };
+  const due = db.prepare("SELECT user_id FROM seller_mp_accounts WHERE status = 'active' AND expires_at - ? < ?").all(Date.now(), REFRESH_BEFORE_MS);
+  let renewed = 0; let failed = 0;
+  for (const { user_id: userId } of due) {
+    const before = db.prepare('SELECT expires_at FROM seller_mp_accounts WHERE user_id = ?').get(userId)?.expires_at;
+    await sellerToken(userId);
+    const after = db.prepare("SELECT expires_at, status FROM seller_mp_accounts WHERE user_id = ?").get(userId);
+    if (after?.status === 'active' && after.expires_at > before) renewed += 1; else failed += 1;
+  }
+  if (due.length) console.log(`[mercadopago] conexões de vendedor: ${renewed} renovada(s), ${failed} com problema`);
+  return { renewed, failed };
+}
+function startRenewalJob() {
+  const run = () => renewExpiring().catch((e) => console.warn('[mercadopago] renovação:', e.message));
+  setTimeout(run, Number(process.env.MP_RENEW_FIRST_MS || 30000)).unref?.();
+  setInterval(run, Number(process.env.MP_RENEW_EVERY_MS || 12 * 3600000)).unref?.(); // duas vezes por dia
+}
+
+module.exports = { renewExpiring, startRenewalJob, enabled, startConnect, finishConnect, sellerToken, disconnect, statusFor, tokenForStore, REDIRECT_URI };

@@ -95,7 +95,7 @@ Tudo é opcional pra rodar localmente — o `.env.example` explica cada item.
 | `JWT_SECRET` | Assina os logins. **Troque antes de colocar no ar.** |
 | `DATA_ENCRYPTION_KEY` | Criptografa documentos e dados bancários de vendedores |
 | `SMTP_*`, `MAIL_FROM` | E-mail de verificação (sem isso o código aparece no console) |
-| `MERCADOPAGO_*`, `MARKET_FEE_PERCENT` | Pagamentos do mercado e taxa do BattleCord |
+| `MERCADOPAGO_*`, `MARKET_FEE_PERCENT` | Pagamentos do mercado e taxa do BattleCord — passo a passo em [MERCADO-PAGO.md](MERCADO-PAGO.md); confira com `npm run check-mercadopago` |
 | `APP_URL` | Endereço público (retorno do Mercado Pago) |
 | `CONTACT_EMAIL` | E-mail de contato mostrado no site |
 | `DB_PATH`, `DOWNLOADS_DIR` | Onde ficam o banco e os instaladores (padrão: dentro de `server/`) |
@@ -108,6 +108,6 @@ Tudo é opcional pra rodar localmente — o `.env.example` explica cada item.
 ## Antes de lançar
 
 - `JWT_SECRET` e `DATA_ENCRYPTION_KEY` fortes e guardados em lugar seguro
-- SMTP configurado, Mercado Pago em produção, HTTPS no domínio
+- SMTP configurado, HTTPS no domínio, Mercado Pago em produção ([MERCADO-PAGO.md](MERCADO-PAGO.md))
 - Revisar os Termos, a Privacidade e as Diretrizes com um advogado
 - Backup diário do `battlecord.db` e da pasta `server/uploads`
