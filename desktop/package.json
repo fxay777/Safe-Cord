@@ -1,6 +1,6 @@
 {
   "name": "battlecord-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "BattleCord — converse, jogue e compartilhe com a sua comunidade",
   "main": "electron/main.js",
   "scripts": {

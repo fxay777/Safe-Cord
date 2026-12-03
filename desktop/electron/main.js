@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session, desktopCapturer, ipcMain } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, Menu } = require('electron');
 const path = require('path');
 
 // Sem isso, o Chromium pode bloquear o autoplay do áudio dos outros participantes da
@@ -92,6 +92,15 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  // Sem menu no Windows/Linux os atalhos de zoom somem junto — devolve eles (e o F12 só em desenvolvimento)
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || process.platform === 'darwin') return;
+    const wc = win.webContents;
+    if (input.control && (input.key === '=' || input.key === '+')) { wc.setZoomLevel(Math.min(wc.getZoomLevel() + 0.5, 3)); event.preventDefault(); }
+    else if (input.control && input.key === '-') { wc.setZoomLevel(Math.max(wc.getZoomLevel() - 0.5, -3)); event.preventDefault(); }
+    else if (input.control && input.key === '0') { wc.setZoomLevel(0); event.preventDefault(); }
+    else if (!app.isPackaged && (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'))) { wc.toggleDevTools(); event.preventDefault(); }
+  });
 
   // Microfone e tela: as duas checagens são necessárias. O "request" cobre o pedido
   // assíncrono (primeira vez que getUserMedia/getDisplayMedia é chamado) e o "check" cobre
@@ -129,7 +138,33 @@ function createWindow() {
   }
 }
 
+/**
+ * Menu do app. Sem isso o Electron mostra o menu padrão em inglês (File, Edit, View...) no topo da janela.
+ * Windows/Linux: sem menu nenhum, como o Discord (copiar, colar etc. continuam funcionando).
+ * Mac: o menu fica na barra do sistema e é ele que faz Cmd+C, Cmd+V, Cmd+Q funcionarem — então fica, em português.
+ */
+function setupMenu() {
+  if (process.platform !== 'darwin') { Menu.setApplicationMenu(null); return; }
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'BattleCord', submenu: [
+      { role: 'about', label: 'Sobre o BattleCord' }, { type: 'separator' },
+      { role: 'hide', label: 'Ocultar BattleCord' }, { role: 'hideOthers', label: 'Ocultar outros' }, { role: 'unhide', label: 'Mostrar todos' },
+      { type: 'separator' }, { role: 'quit', label: 'Sair do BattleCord' },
+    ] },
+    { label: 'Editar', submenu: [
+      { role: 'undo', label: 'Desfazer' }, { role: 'redo', label: 'Refazer' }, { type: 'separator' },
+      { role: 'cut', label: 'Recortar' }, { role: 'copy', label: 'Copiar' }, { role: 'paste', label: 'Colar' }, { role: 'selectAll', label: 'Selecionar tudo' },
+    ] },
+    { label: 'Visualizar', submenu: [
+      { role: 'zoomIn', label: 'Aumentar' }, { role: 'zoomOut', label: 'Diminuir' }, { role: 'resetZoom', label: 'Tamanho normal' },
+      { type: 'separator' }, { role: 'togglefullscreen', label: 'Tela cheia' },
+    ] },
+    { label: 'Janela', submenu: [{ role: 'minimize', label: 'Minimizar' }, { role: 'zoom', label: 'Zoom' }, { role: 'close', label: 'Fechar' }] },
+  ]));
+}
+
 app.whenReady().then(() => {
+  setupMenu();
   installDisplayMediaHandler();
   createWindow();
   app.on('activate', () => {
