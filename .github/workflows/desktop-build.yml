@@ -6,14 +6,14 @@ name: Instaladores do app
 on:
   workflow_dispatch:
   push:
-    branches: [main, safecord-visual-novo]
+    branches: [main]  # só o main: mandar pros dois branches gerava 2 builds disputando a mesma release
     paths: ['desktop/**', '.github/workflows/desktop-build.yml']
 
 permissions:
   contents: write
 
 concurrency:
-  group: desktop-build-${{ github.ref }}
+  group: desktop-build
   cancel-in-progress: true
 
 jobs:
