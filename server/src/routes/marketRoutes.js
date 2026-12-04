@@ -660,7 +660,7 @@ function canReceivePayout(store) {
 }
 
 // Diagnóstico dos pagamentos pro painel do admin (?live=1 testa as chaves no Mercado Pago)
-router.get('/admin/payments-status', requireAdmin, async (req, res) => {
+router.get('/admin/payments-status', require('../staff').requireStaff('pagamentos'), async (req, res) => {
   const mpStatus = require('../mpStatus');
   const cfg = mpStatus.configChecks();
   const live = req.query.live === '1' ? await mpStatus.liveChecks() : [];

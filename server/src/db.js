@@ -708,4 +708,40 @@ CREATE INDEX IF NOT EXISTS idx_events_server ON server_events(server_id, starts_
   if (!rc.has('icon')) db.exec('ALTER TABLE roles ADD COLUMN icon TEXT');                         // ícone pronto (chave)
 }
 
+
+// ─── Equipe do BattleCord e punições de conta (nível plataforma, acima dos servidores) ───
+db.exec(`
+CREATE TABLE IF NOT EXISTS platform_staff (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,                       -- 'dono' | 'admin' | 'moderador' | 'financeiro'
+  added_by TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS platform_sanctions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,                       -- 'warn' | 'mute' | 'suspend' | 'ban'
+  reason TEXT NOT NULL,
+  note TEXT,                                -- anotação interna (a pessoa punida não vê)
+  by_user_id TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER,                       -- null = permanente (ban) ou sem prazo (aviso)
+  acknowledged_at INTEGER,                  -- aviso: quando a pessoa confirmou que leu
+  revoked_at INTEGER,
+  revoked_by TEXT,
+  revoke_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sanctions_user ON platform_sanctions(user_id, created_at);
+CREATE TABLE IF NOT EXISTS platform_audit (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT,
+  action TEXT NOT NULL,
+  target_type TEXT,
+  target_id TEXT,
+  details TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_time ON platform_audit(created_at);
+`);
+
 module.exports = db;

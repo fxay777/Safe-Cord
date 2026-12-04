@@ -96,9 +96,35 @@ Tudo é opcional pra rodar localmente — o `.env.example` explica cada item.
 | `DATA_ENCRYPTION_KEY` | Criptografa documentos e dados bancários de vendedores |
 | `SMTP_*`, `MAIL_FROM` | E-mail de verificação (sem isso o código aparece no console) |
 | `MERCADOPAGO_*`, `MARKET_FEE_PERCENT` | Pagamentos do mercado e taxa do BattleCord — passo a passo em [MERCADO-PAGO.md](MERCADO-PAGO.md); confira com `npm run check-mercadopago` |
+| `ADMIN_EMAILS` | Seu e-mail: vira o primeiro Dono do Painel BattleCord |
 | `APP_URL` | Endereço público (retorno do Mercado Pago) |
 | `CONTACT_EMAIL` | E-mail de contato mostrado no site |
 | `DB_PATH`, `DOWNLOADS_DIR` | Onde ficam o banco e os instaladores (padrão: dentro de `server/`) |
+
+## Painel BattleCord (equipe)
+
+Só quem está na tabela `platform_staff` vê o painel (Início → **Painel BattleCord**). Cargos:
+
+| Cargo | Pode |
+|---|---|
+| Dono | Tudo, inclusive montar a equipe |
+| Admin | Tudo, menos mexer na equipe |
+| Moderador | Procurar contas, avisar, silenciar e suspender (até 30 dias). Não bane |
+| Financeiro | Só mercado (verificações, repasses) e pagamentos |
+
+O primeiro Dono é o e-mail do `ADMIN_EMAILS`. Depois disso, pelo painel (aba Equipe) ou no terminal:
+
+```bash
+cd server
+npm run equipe                                       # lista
+npm run equipe -- adicionar email@x.com moderador    # ou nome#tag
+npm run equipe -- remover email@x.com
+```
+
+Punições: **aviso** (aparece ao abrir o app), **silenciar** (não manda mensagens até o prazo),
+**suspender** (não entra até a data, cai na hora se estiver online) e **banir** (permanente).
+Toda punição pode ser retirada, e tudo fica no **Registro** — inclusive quem abriu os dados de quem.
+Ninguém pune a própria conta nem alguém de cargo igual ou acima.
 
 ## Testes
 

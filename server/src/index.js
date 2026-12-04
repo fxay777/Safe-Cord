@@ -70,6 +70,9 @@ app.use('/api/market/verification', verificationRoutes);
 app.use('/api/market', marketRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/users', userRoutes);
+const { staff: staffRoutes, account: accountRoutes } = require('./routes/staffRoutes');
+app.use('/api/staff', staffRoutes);
+app.use('/api/account', accountRoutes);
 
 // Site do BattleCord, downloads do app e versão web (/app)
 const site = require('./site');

@@ -7,11 +7,13 @@ import VoiceBar from './VoiceBar';
 import CreateGroupModal from './CreateGroupModal';
 import { statusMeta } from './UserProfilePopup';
 import { EmptyDMArt } from './EmptyStateArt';
-import { ShopIcon, UsersIcon, StoreIcon } from './Icons';
+import { ShopIcon, UsersIcon, StoreIcon, GavelIcon } from './Icons';
+import StaffPanel from './staff/StaffPanel';
 import MarketView from './market/MarketView';
 import friendsIcon from '../assets/friends-icon.png';
 
 export default function DirectMessagesView({
+  staff = null, // cargo na equipe do BattleCord (mostra o Painel)
   dmCalls = {},
   currentVoiceRoom = null,
   onStartCall,
@@ -191,6 +193,18 @@ export default function DirectMessagesView({
             Mercado
           </button>
 
+          {staff && (
+            <button
+              type="button"
+              data-open-staff-panel
+              style={{ ...styles.navItem, ...(activeConversation === null && homePanel === 'staff' ? styles.navItemActive : {}) }}
+              onClick={() => { setActiveConversation(null); setHomePanel('staff'); }}
+            >
+              <span style={styles.navIcon}><GavelIcon size={16} /></span>
+              Painel BattleCord
+            </button>
+          )}
+
           {onOpenShop && (
             <button type="button" style={styles.navItem} onClick={onOpenShop}>
               <span style={styles.navIcon}><ShopIcon size={16} /></span>
@@ -298,6 +312,8 @@ export default function DirectMessagesView({
             onRenameGroup={activeConversation.isGroup ? handleRenameGroup : null}
             onLeaveGroup={activeConversation.isGroup ? handleLeaveGroup : null}
           />
+        ) : homePanel === 'staff' && staff ? (
+          <StaffPanel api={api} staff={staff} userId={user.id} />
         ) : homePanel === 'market' ? (
           <MarketView api={api} socket={socket} user={user} />
         ) : (

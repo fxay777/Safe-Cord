@@ -4,6 +4,7 @@ const { canViewChannel, getTicket, ticketAudience } = require('./tickets');
 const { sanitizeAttachments } = require('./attachments');
 const X = require('./channelx');
 const Music = require('./music');
+const Sanctions = require('./sanctions');
 const { hasPermission } = require('./permissions');
 const SB = require('./soundboard');
 const { verifyToken } = require('./auth');
@@ -44,6 +45,7 @@ function attachRealtime(io) {
     try {
       const token = socket.handshake.auth?.token;
       const payload = verifyToken(token);
+      if (require('./sanctions').blockOf(payload.id)) return next(new Error('account_blocked'));
       socket.user = payload;
       next();
     } catch (e) {
@@ -77,6 +79,8 @@ function attachRealtime(io) {
     });
 
     socket.on('message:send', ({ channelId, content, attachments }) => {
+      const muted = Sanctions.muteMessage(socket.user.id);
+      if (muted) { socket.emit('message:rejected', { channelId, error: muted, code: 'MUTED' }); return; }
       const trimmed = (content || '').trim().slice(0, 4000);
       const safeAttachments = sanitizeAttachments(attachments);
       if ((!trimmed && safeAttachments.length === 0) || !channelId) return;
@@ -151,6 +155,8 @@ function attachRealtime(io) {
 
     // ---- Mensagens diretas (DM) ----
     socket.on('dm:send', ({ conversationId, content, attachments }) => {
+      const muted = Sanctions.muteMessage(socket.user.id);
+      if (muted) { socket.emit('message:rejected', { conversationId, error: muted, code: 'MUTED' }); return; }
       const trimmed = (content || '').trim().slice(0, 4000);
       const safeAttachments = sanitizeAttachments(attachments);
       if ((!trimmed && safeAttachments.length === 0) || !conversationId) return;

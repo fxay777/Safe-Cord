@@ -7,7 +7,6 @@ import {
   brl, StatusPill, TypeBadge, ProductImage, StoreAvatar, formatDate, errorText, downloadWithAuth, ui,
 } from './marketUtils';
 import SellerDashboard from './SellerDashboard';
-import MarketAdmin from './MarketAdmin';
 import { resolveAssetUrl } from '../../api';
 
 const SORTS = [
@@ -51,7 +50,6 @@ export default function MarketView({ api, socket, user }) {
     ['explorar', 'Explorar', TagIcon],
     ['compras', 'Minhas compras', PackageIcon],
     ['loja', 'Minha loja', StoreIcon],
-    ...(config?.isAdmin ? [['admin', 'Admin', ShieldCheckIcon]] : []),
   ];
 
   return (
@@ -83,7 +81,6 @@ export default function MarketView({ api, socket, user }) {
         {tab === 'loja' && (
           <SellerDashboard api={api} user={user} config={config} refreshKey={refreshKey} onOpenProduct={setOpenProductId} />
         )}
-        {tab === 'admin' && config?.isAdmin && <MarketAdmin api={api} refreshKey={refreshKey} />}
       </div>
 
       {openProductId && (

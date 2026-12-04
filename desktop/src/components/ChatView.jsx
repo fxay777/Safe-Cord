@@ -5,6 +5,7 @@ import MediaGrid from './media/MediaGrid';
 import RoleIcon from './RoleIcon';
 import { loadEmojis, searchEmojis, withTone, getTone, pushRecent, isJumbo } from './emoji/emojiData';
 import BadgeRow from './BadgeRow';
+import { useAccountStatus, muteText } from '../accountStatus';
 import { SearchIcon, SmileyIcon, EditIcon, LeaveIcon, UserPlusIcon, ImageIcon, SendIcon, PlusIcon, CheckIcon, CloseIcon } from './Icons';
 import logo from '../assets/logo.png';
 import { EmptyChannelArt, EmptyMessagesArt } from './EmptyStateArt';
@@ -34,10 +35,12 @@ export default function ChatView({
   onUpdateTopic,
   compact = false, // dentro do painel de tópico: sem cabeçalho nem boas-vindas
   threadTools = null, // { onStartThread(msg), onOpenThread(thread), onOpenList(), activeCount }
-  composerBlock = '', // motivo pra não poder escrever (canal de avisos, tópico trancado)
+  composerBlock: channelBlock = '', // motivo pra não poder escrever (canal de avisos, tópico trancado)
   slowmode = 0, // segundos (0 = livre ou staff)
   authorDecor = null, // (userId) => { color, iconRole } — cor/ícone do cargo mais alto, como no Discord
 }) {
+  const { mute } = useAccountStatus();
+  const composerBlock = channelBlock || muteText(mute); // conta silenciada pela equipe também não escreve
   const [searchQuery, setSearchQuery] = useState('');
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [, forceTick] = useState(0);

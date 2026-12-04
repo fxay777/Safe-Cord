@@ -34,7 +34,7 @@ function payoutText(store) {
   return store.payout_info || '';
 }
 
-function PayoutsAdmin({ api, refreshKey }) {
+export function PayoutsAdmin({ api, refreshKey }) {
   const [data, setData] = useState(null);
   const [payouts, setPayouts] = useState([]);
   const [confirming, setConfirming] = useState(null); // store
@@ -243,7 +243,7 @@ const LEVEL = {
 };
 const STATE_COLOR = { ok: 'var(--success, #34D399)', test: '#F0B429', partial: '#F0B429', error: '#F87171', off: '#F87171' };
 
-function PaymentsStatus({ api }) {
+export function PaymentsStatus({ api }) {
   const [data, setData] = useState(null);
   const [testing, setTesting] = useState(false);
   const [copied, setCopied] = useState('');

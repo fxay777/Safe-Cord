@@ -148,6 +148,9 @@ router.post('/login', (req, res) => {
   if (!row || !bcrypt.compareSync(password, row.password_hash)) {
     return res.status(401).json({ error: 'Usuário ou senha inválidos' });
   }
+  // Senha certa, mas a conta está suspensa/banida: mostra o motivo e até quando (sem entrar)
+  const block = require('../sanctions').blockOf(row.id);
+  if (block) return res.status(403).json({ error: require('../auth').blockText(block), code: 'ACCOUNT_BLOCKED', sanction: block });
 
   db.prepare('UPDATE users SET status = ? WHERE id = ?').run('online', row.id);
   const user = getPublicUser(row.id);

@@ -48,6 +48,8 @@ router.get('/:channelId/thread', (req, res) => {
 // Cria tópico (canal de texto/avisos, opcionalmente a partir de uma mensagem) ou post (fórum: título + 1ª mensagem obrigatórios)
 router.post('/:channelId/threads', (req, res) => {
   const parent = loadVisible(req, res, req.params.channelId); if (!parent) return;
+  const muted = require('../sanctions').muteMessage(req.user.id);
+  if (muted) return res.status(403).json({ error: muted, code: 'MUTED' });
   if (!X.PARENT_TYPES.has(parent.type)) return res.status(400).json({ error: 'Não dá pra criar tópico nesse canal' });
   if (parent.ticket_id) return res.status(400).json({ error: 'Tickets não têm tópicos' });
   const title = String(req.body?.title || '').trim().slice(0, 100);

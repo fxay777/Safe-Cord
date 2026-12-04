@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SanctionCard } from './staff/AccountScreens';
 import { createApiClient, API_URL, SERVER_CHOSEN_BY_USER, forgetServer } from '../api';
 import { ArrowLeftIcon, MailIcon, ArrowRightIcon, UserIcon, LockIcon, EyeIcon, EyeOffIcon, AlertIcon } from './Icons';
 import logo from '../assets/logo.png';
@@ -16,6 +17,7 @@ export default function AuthScreen({ onAuth, onCancel }) {
   const [email, setEmail] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [blocked, setBlocked] = useState(null); // conta suspensa/banida tentando entrar
   const [loading, setLoading] = useState(false);
 
   const isLogin = mode === 'login';
@@ -33,6 +35,7 @@ export default function AuthScreen({ onAuth, onCancel }) {
   async function submit(e) {
     e.preventDefault();
     setError('');
+    setBlocked(null);
     const validationError = validate();
     if (validationError) {
       setError(validationError);
@@ -48,6 +51,7 @@ export default function AuthScreen({ onAuth, onCancel }) {
       // No cadastro vem também o estado da verificação (e, sem SMTP, o código de dev)
       onAuth(data.token, data.user, data.verification);
     } catch (err) {
+      if (err.response?.data?.code === 'ACCOUNT_BLOCKED' && err.response.data.sanction) { setBlocked(err.response.data.sanction); return; }
       setError(err.response?.data?.error || err.response?.data?.message || 'Não foi possível conectar ao servidor.');
     } finally {
       setLoading(false);
@@ -141,6 +145,7 @@ export default function AuthScreen({ onAuth, onCancel }) {
               </InputShell>
             </Field>
 
+            {blocked && <SanctionCard sanction={blocked} />}
             {error && (
               <div style={styles.error} role="alert">
                 <AlertIcon size={15} style={{ flexShrink: 0 }} />

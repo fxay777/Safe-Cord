@@ -28,7 +28,7 @@ function configChecks() {
       // Sem chave, em desenvolvimento usa uma de teste (aviso); em produção isso é grave (erro)
       { key: 'encryption', level: encOk ? 'ok' : process.env.NODE_ENV === 'production' ? 'error' : 'warn', label: 'Chave de criptografia (DATA_ENCRYPTION_KEY)', detail: encDetail },
       { key: 'fee', level: fee >= 0 && fee <= 50 ? 'ok' : 'error', label: 'Taxa do BattleCord', detail: `${fee}% sobre o valor dos produtos (MARKET_FEE_PERCENT)` },
-      { key: 'admins', level: env('ADMIN_EMAILS') ? 'ok' : 'warn', label: 'Administradores do Mercado (ADMIN_EMAILS)', detail: env('ADMIN_EMAILS') ? env('ADMIN_EMAILS') : 'Ninguém vê o painel de repasses e verificações. Coloque seu e-mail.' },
+      (() => { let n = 0; try { n = require('./db').prepare("SELECT COUNT(*) n FROM platform_staff WHERE role IN ('dono','admin','financeiro')").get().n; } catch { /* */ } return { key: 'admins', level: n || env('ADMIN_EMAILS') ? 'ok' : 'warn', label: 'Equipe com acesso a pagamentos', detail: n ? `${n} pessoa(s) na equipe com acesso (Dono, Admin ou Financeiro)` : env('ADMIN_EMAILS') ? 'O primeiro Dono vira equipe ao abrir o app (ADMIN_EMAILS)' : 'Ninguém da equipe ainda. Rode: npm run equipe -- adicionar seu@email.com dono' }; })(),
       ...(env('MARKET_DEV_PAYMENTS') === '1' && token ? [{ key: 'dev', level: 'warn', label: 'MARKET_DEV_PAYMENTS', detail: 'Está ligado, mas é ignorado porque o Mercado Pago está configurado. Deixe 0.' }] : []),
     ],
   };

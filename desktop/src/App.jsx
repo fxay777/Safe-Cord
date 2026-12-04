@@ -27,6 +27,8 @@ import SettingsModal from './components/SettingsModal';
 import ProfileEditModal from './components/ProfileEditModal';
 import ProfileViewer from './components/ProfileViewer';
 import IncomingCallModal from './components/IncomingCallModal';
+import { BlockedScreen, WarningModal } from './components/staff/AccountScreens';
+import { AccountStatusContext, useAccountStatusState } from './accountStatus';
 import { startRingtone, startDialTone } from './sounds';
 
 export default function App() {
@@ -75,6 +77,7 @@ export default function App() {
 
   const api = useMemo(() => createApiClient(token), [token]);
   const socket = useMemo(() => (token ? createSocket(token) : null), [token]);
+  const account = useAccountStatusState(api, socket, token);
   const voice = useVoiceChannel(socket);
   const settingsHook = useSettings();
   const { settings, setAudio } = settingsHook;
@@ -861,6 +864,10 @@ export default function App() {
     return <AuthScreen onAuth={handleAuth} />;
   }
 
+  if (account.block && !addingAccount) {
+    return <BlockedScreen sanction={account.block} onLogout={logoutCurrent} onRetry={account.retry} />;
+  }
+
   if (addingAccount) {
     return <AuthScreen onAuth={handleAuth} onCancel={() => setAddingAccount(false)} />;
   }
@@ -883,6 +890,7 @@ export default function App() {
   }
 
   return (
+    <AccountStatusContext.Provider value={account}>
     <div style={styles.appWrap}>
       <ServerRail
         servers={servers}
@@ -905,6 +913,7 @@ export default function App() {
       {shownView === 'friends' ? (
         <ErrorBoundary label="Amigos e Conversas">
         <DirectMessagesView
+          staff={account.staff}
           onOpenUserProfile={(userId, rect, preview) => setProfileTarget({ userId, rect, preview, serverId: null })}
           api={api}
           socket={socket}
@@ -1237,7 +1246,10 @@ export default function App() {
         onClose={closeProfileViewer}
         onEditOwn={openProfileEdit}
       />
+
+      {account.warnings[0] && <WarningModal key={account.warnings[0].id} warning={account.warnings[0]} onAck={account.ackWarning} />}
     </div>
+    </AccountStatusContext.Provider>
   );
 }
 

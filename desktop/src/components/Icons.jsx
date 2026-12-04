@@ -857,3 +857,18 @@ export function QueueIcon({ size = 16, ...props }) {
 export function ExternalLinkIcon({ size = 16, ...props }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M14 4.5h5.5V10M19.2 4.8 11 13M18 14v4.2a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 18.2V7.8A1.8 1.8 0 0 1 5.8 6H10" {...stroke} /></svg>;
 }
+export function GavelIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="m13.5 4.5 6 6M11 7l6 6M15.5 3.5l5 5-2.5 2.5-5-5zM9.5 8.5l5 5-2.5 2.5-5-5zM10.5 13.5 4 20M4 20.5h9" {...stroke} /></svg>;
+}
+export function HistoryIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9M12 8v4.3l3 1.8" {...stroke} /></svg>;
+}
+export function ChartIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M4.5 4.5v15h15M8.5 15.5v-3M12.5 15.5v-7M16.5 15.5v-5" {...stroke} /></svg>;
+}
+export function BanIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><circle cx="12" cy="12" r="8" {...stroke} /><path d="m6.5 6.5 11 11" {...stroke} /></svg>;
+}
+export function MuteChatIcon({ size = 16, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" {...props}><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5zM9 9l6 4M15 9l-6 4" {...stroke} /></svg>;
+}

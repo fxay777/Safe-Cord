@@ -35,10 +35,17 @@ function requireAuth(req, res, next) {
   if (!token) return res.status(401).json({ error: 'Token ausente' });
   try {
     req.user = verifyToken(token);
-    next();
   } catch (e) {
     return res.status(401).json({ error: 'Token inválido ou expirado' });
   }
+  // Conta suspensa ou banida pela equipe do BattleCord: nada funciona (o app mostra o motivo)
+  const block = require('./sanctions').blockOf(req.user.id);
+  if (block) return res.status(403).json({ error: blockText(block), code: 'ACCOUNT_BLOCKED', sanction: block });
+  next();
 }
 
-module.exports = { signToken, verifyToken, requireAuth, JWT_SECRET };
+function blockText(b) {
+  return b.type === 'ban' ? `Esta conta foi banida do BattleCord. Motivo: ${b.reason}` : `Esta conta está suspensa. Motivo: ${b.reason}`;
+}
+
+module.exports = { signToken, verifyToken, requireAuth, JWT_SECRET, blockText };
