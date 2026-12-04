@@ -1,6 +1,6 @@
 // Diagnóstico dos pagamentos (painel do admin) + renovação automática das conexões dos vendedores.
 // Rode com o MP falso e: ADMIN_EMAILS=admin@t.com MERCADOPAGO_ACCESS_TOKEN=TEST-123 MERCADOPAGO_API_URL=http://localhost:4999
-// MERCADOPAGO_CLIENT_ID=CID-1 MERCADOPAGO_CLIENT_SECRET=CSECRET-1 MERCADOPAGO_AUTH_URL=http://localhost:4999/auth MP_RENEW_FIRST_MS=2500
+// MERCADOPAGO_CLIENT_ID=CID-1 MERCADOPAGO_CLIENT_SECRET=CSECRET-1 MERCADOPAGO_AUTH_URL=http://localhost:4999/auth MP_RENEW_FIRST_MS=6000
 const { openVerifiedStore } = require('./helpers/kyc');
 const B = 'http://localhost:4000/api';
 const FAKE = 'http://localhost:4999';
@@ -42,7 +42,7 @@ const fake = (p, body) => req(body ? 'POST' : 'GET', `${FAKE}${p}`, body);
   ok((await req('GET', '/market/mp/status', null, seller.token)).d.connected, 'vendedor conectado (token vence em 1 dia)');
   const before = (await fake('/__refreshes')).d.refreshes;
   // a 1ª rodada da renovação acontece MP_RENEW_FIRST_MS depois de o servidor ligar
-  await wait(Math.max(800, 4000 - (Date.now() - t0)));
+  await wait(Math.max(800, 7500 - (Date.now() - t0)));
   const after = (await fake('/__refreshes')).d.refreshes;
   const s2 = (await req('GET', '/market/mp/status', null, seller.token)).d;
   ok(after === before + 1 && s2.connected && !s2.expired, 'conexão renovada sozinha antes de vencer, sem precisar de venda');

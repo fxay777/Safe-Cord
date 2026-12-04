@@ -26,6 +26,8 @@ const { attachRealtime } = require('./realtime');
 const { isSmtpConfigured } = require('./mailer');
 
 const app = express();
+// Atrás de Cloudflare/nginx: TRUST_PROXY=1 faz o servidor enxergar o IP real de quem acessa (limite de tentativas)
+if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
 // Content-Disposition exposto: sem isso o app não lê o nome do arquivo baixado (produto digital)
 app.use(cors({ exposedHeaders: ['Content-Disposition'] }));
 

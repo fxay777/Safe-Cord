@@ -4,7 +4,9 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const { signToken, requireAuth } = require('../auth');
 const { effectiveStatus } = require('../statusUtils');
-const { sendVerificationEmail, isSmtpConfigured } = require('../mailer');
+const { sendTemplate, isSmtpConfigured } = require('../mailer');
+const Codes = require('../emailCodes');
+const { loginByAccount, loginByIp, recoveryByIp, clientIp, waitText } = require('../throttle');
 const { PUBLIC_USER_COLUMNS, parseUserRow, getPublicUser, grantBadge, generateUniqueTag, getProfileForOthers, relatedUserIds } = require('../userUtils');
 
 const router = express.Router();
@@ -14,24 +16,37 @@ const MAX_CONNECTIONS = 6;
 const ALLOWED_PLATFORMS = new Set(['discord', 'x', 'instagram', 'youtube', 'twitch', 'github', 'steam', 'tiktok', 'site']);
 const STATUS_MODES = new Set(['online', 'idle', 'dnd', 'invisible']);
 
-const VERIFICATION_TTL_MS = 30 * 60 * 1000; // 30 minutos
-const RESEND_COOLDOWN_MS = 60 * 1000;       // 1 minuto entre reenvios
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MIN_PASSWORD = 8;
 
-function generateVerificationCode() {
-  return String(Math.floor(100000 + Math.random() * 900000)); // 6 dígitos
+function passwordProblem(password, user) {
+  const p = String(password || '');
+  if (p.length < MIN_PASSWORD) return `A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres`;
+  if (p.length > 200) return 'Senha longa demais';
+  if (user && [user.username, user.email, (user.email || '').split('@')[0]].filter(Boolean).some((x) => p.toLowerCase() === String(x).toLowerCase())) {
+    return 'A senha não pode ser igual ao seu nome ou e-mail';
+  }
+  if (/^(\d)\1+$|^(12345678|123456789|1234567890|password|qwerty123|abcdefgh)$/i.test(p)) return 'Essa senha é fácil demais de adivinhar';
+  return '';
 }
 
-/** Gera, guarda e dispara um novo código de verificação pro usuário. */
+/** Gera, guarda (só o hash) e dispara um novo código de confirmação de e-mail. */
 async function issueVerificationCode(user) {
-  const code = generateVerificationCode();
-  db.prepare(
-    'UPDATE users SET verification_code = ?, verification_expires = ?, verification_sent_at = ? WHERE id = ?'
-  ).run(code, Date.now() + VERIFICATION_TTL_MS, Date.now(), user.id);
-
-  const result = await sendVerificationEmail({ to: user.email, username: user.username, code });
-  return result; // { delivered, devCode }
+  const { code, minutes } = Codes.issue(user.id, 'verify', user.email);
+  return sendTemplate('verify', user.email, { username: user.display_name || user.username, code, minutes }); // { delivered, devCode }
 }
+
+/** Troca a senha, derruba todas as sessões antigas e avisa por e-mail. Devolve um token novo. */
+async function setPassword(req, row, password, how) {
+  const now = Date.now();
+  db.prepare('UPDATE users SET password_hash = ?, sessions_valid_after = ? WHERE id = ?').run(bcrypt.hashSync(password, 12), Math.floor(now / 1000), row.id);
+  req.app.get('io')?.in(`user:${row.id}`).disconnectSockets(true);
+  if (row.email) sendTemplate('passwordChanged', row.email, { username: row.display_name || row.username, when: now, how }).catch((e) => console.error('Falha no aviso de senha alterada:', e.message));
+  const user = getPublicUser(row.id);
+  return { token: signToken(user), user };
+}
+
+const sendCodeError = (res, e) => res.status(e.status || 400).json({ error: e.message, code_state: e.code_state, attemptsLeft: e.attemptsLeft, retryAfter: e.retryAfter });
 
 function sanitizeConnections(raw) {
   if (!Array.isArray(raw)) return [];
@@ -66,9 +81,11 @@ function sanitizeSpotifyTrack(raw) {
 router.post('/register', async (req, res) => {
   const { username, password, email } = req.body || {};
 
-  if (!username || !password || username.length < 3 || password.length < 6) {
-    return res.status(400).json({ error: 'Usuário (min 3) e senha (min 6) são obrigatórios' });
+  if (!username || username.length < 3 || username.length > 32) {
+    return res.status(400).json({ error: 'O nome de usuário precisa ter de 3 a 32 caracteres' });
   }
+  const weak = passwordProblem(password, { username, email });
+  if (weak) return res.status(400).json({ error: weak });
   if (!/^[a-zA-Z0-9._-]+$/.test(username)) {
     return res.status(400).json({ error: 'O nome de usuário só pode ter letras, números, ponto, hífen e underline' });
   }
@@ -85,7 +102,7 @@ router.post('/register', async (req, res) => {
   if (!tag) return res.status(409).json({ error: 'Esse nome de usuário está cheio — escolha outro' });
 
   const id = uuidv4();
-  const password_hash = bcrypt.hashSync(password, 10);
+  const password_hash = bcrypt.hashSync(password, 12);
   const avatar_color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
 
   try {
@@ -130,6 +147,10 @@ router.post('/login', (req, res) => {
 
   // Aceita login por "nome#1234", por email, ou só pelo nome quando ele for único.
   const identifier = String(username).trim();
+  // Proteção contra quem fica chutando senha: por conta e por IP
+  const accKey = identifier.toLowerCase(), ip = clientIp(req);
+  const wait = Math.max(loginByAccount.blockedFor(accKey), loginByIp.blockedFor(ip));
+  if (wait) return res.status(429).json({ error: `Muitas tentativas erradas. Tente de novo em ${waitText(wait)} ou use "Esqueci minha senha".`, retryAfter: wait });
   let row = null;
 
   if (identifier.includes('@')) {
@@ -145,9 +166,11 @@ router.post('/login', (req, res) => {
     row = matches[0] || null;
   }
 
-  if (!row || !bcrypt.compareSync(password, row.password_hash)) {
+  if (!row || !bcrypt.compareSync(String(password), row.password_hash)) {
+    loginByAccount.hit(accKey); loginByIp.hit(ip);
     return res.status(401).json({ error: 'Usuário ou senha inválidos' });
   }
+  loginByAccount.reset(accKey);
   // Senha certa, mas a conta está suspensa/banida: mostra o motivo e até quando (sem entrar)
   const block = require('../sanctions').blockOf(row.id);
   if (block) return res.status(403).json({ error: require('../auth').blockText(block), code: 'ACCOUNT_BLOCKED', sanction: block });
@@ -172,18 +195,16 @@ router.post('/verify-email', requireAuth, (req, res) => {
   if (!row) return res.status(404).json({ error: 'Usuário não encontrado' });
   if (row.email_verified) return res.json({ user: getPublicUser(row.id), alreadyVerified: true });
 
-  if (!code || !row.verification_code) {
-    return res.status(400).json({ error: 'Informe o código que enviamos por email' });
-  }
-  if (row.verification_expires && row.verification_expires < Date.now()) {
-    return res.status(400).json({ error: 'Esse código expirou — peça um novo' });
-  }
-  if (String(code).trim() !== row.verification_code) {
-    return res.status(400).json({ error: 'Código incorreto' });
+  if (!code) return res.status(400).json({ error: 'Informe o código que enviamos por email' });
+  try {
+    Codes.consume(row.id, 'verify', code, row.email);
+  } catch (e) {
+    if (e instanceof Codes.CodeError) return sendCodeError(res, e);
+    throw e;
   }
 
   db.prepare(
-    'UPDATE users SET email_verified = 1, verification_code = NULL, verification_expires = NULL WHERE id = ?'
+    'UPDATE users SET email_verified = 1 WHERE id = ?'
   ).run(row.id);
   grantBadge(row.id, 'verified');
 
@@ -196,27 +217,28 @@ router.post('/resend-verification', requireAuth, async (req, res) => {
   if (row.email_verified) return res.status(400).json({ error: 'Esse email já está verificado' });
   if (!row.email) return res.status(400).json({ error: 'Sua conta não tem email cadastrado' });
 
-  const waited = Date.now() - (row.verification_sent_at || 0);
-  if (waited < RESEND_COOLDOWN_MS) {
-    const seconds = Math.ceil((RESEND_COOLDOWN_MS - waited) / 1000);
-    return res.status(429).json({ error: `Espere ${seconds}s antes de pedir outro código` });
-  }
-
   try {
     const result = await issueVerificationCode(row);
     res.json({ emailDelivered: result.delivered, devCode: result.devCode, smtpConfigured: isSmtpConfigured() });
   } catch (e) {
+    if (e instanceof Codes.CodeError) return sendCodeError(res, e);
+    console.error('Falha ao reenviar verificação:', e.message);
     res.status(500).json({ error: 'Não foi possível enviar o email agora' });
   }
 });
 
-// Troca o email e recomeça a verificação (ex: errou o endereço no cadastro)
 router.put('/me/email', requireAuth, async (req, res) => {
   const { email } = req.body || {};
   if (!email || !EMAIL_RE.test(String(email).trim())) {
     return res.status(400).json({ error: 'Informe um email válido' });
   }
   const normalized = String(email).trim().toLowerCase();
+  const current = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  // Conta já confirmada: trocar o e-mail pede a senha (senão quem pegasse o aparelho trocava o e-mail e depois a senha)
+  if (current.email_verified && !bcrypt.compareSync(String(req.body?.password || ''), current.password_hash)) {
+    return res.status(403).json({ error: 'Digite sua senha atual para trocar o e-mail', code: 'PASSWORD_REQUIRED' });
+  }
+  if (normalized === String(current.email || '').toLowerCase()) return res.status(400).json({ error: 'Esse já é o seu e-mail' });
 
   const taken = db.prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id != ?').get(normalized, req.user.id);
   if (taken) return res.status(409).json({ error: 'Esse email já está em uso' });
@@ -226,7 +248,7 @@ router.put('/me/email', requireAuth, async (req, res) => {
 
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   let result = { delivered: false, devCode: null };
-  try { result = await issueVerificationCode(row); } catch (e) { /* o usuário pode reenviar */ }
+  try { result = await issueVerificationCode(row); } catch (e) { /* limite de envios ou SMTP fora: dá pra reenviar depois */ }
 
   res.json({ user: getPublicUser(req.user.id), emailDelivered: result.delivered, devCode: result.devCode });
 });
@@ -234,6 +256,66 @@ router.put('/me/email', requireAuth, async (req, res) => {
 // Atualiza os campos de texto do perfil. Foto e banner têm rotas próprias
 // (POST /api/uploads/avatar e /api/uploads/banner) porque envolvem processamento
 // de imagem (multer + sharp) — não fazem sentido como string JSON.
+// --- Senha ---
+
+// Esqueci minha senha (passo 1): manda um código pro e-mail da conta.
+// A resposta é sempre a mesma, exista a conta ou não — assim ninguém descobre quais e-mails têm conta.
+router.post('/forgot-password', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Digite o e-mail da sua conta' });
+  const ip = clientIp(req);
+  const wait = recoveryByIp.blockedFor(ip);
+  if (wait) return res.status(429).json({ error: `Muitos pedidos seguidos. Tente de novo em ${waitText(wait)}.`, retryAfter: wait });
+  recoveryByIp.hit(ip);
+
+  const generic = { ok: true, message: 'Se existir uma conta com esse e-mail, enviamos um código para ele.' };
+  const row = db.prepare('SELECT * FROM users WHERE LOWER(email) = ?').get(email);
+  if (!row) return res.json(generic);
+  try {
+    const { code, minutes } = Codes.issue(row.id, 'reset', email);
+    const r = await sendTemplate('reset', email, { username: row.display_name || row.username, code, minutes });
+    return res.json({ ...generic, devCode: r.devCode || undefined });
+  } catch (e) {
+    if (e instanceof Codes.CodeError && e.status === 429) return res.json(generic); // não revela que a conta existe
+    console.error('Falha ao enviar código de senha:', e.message);
+    return res.status(500).json({ error: 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.' });
+  }
+});
+
+// Esqueci minha senha (passo 2): código + senha nova → entra já logado, todos os outros aparelhos saem
+router.post('/reset-password', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const { code, password } = req.body || {};
+  const row = EMAIL_RE.test(email) ? db.prepare('SELECT * FROM users WHERE LOWER(email) = ?').get(email) : null;
+  if (!row) return res.status(400).json({ error: 'Código incorreto ou expirado. Peça um novo.', code_state: 'none' });
+  const weak = passwordProblem(password, row);
+  if (weak) return res.status(400).json({ error: weak, field: 'password' });
+  try {
+    Codes.consume(row.id, 'reset', code, email);
+  } catch (e) {
+    if (e instanceof Codes.CodeError) return sendCodeError(res, e);
+    throw e;
+  }
+  // Recebeu o código no e-mail = o e-mail é dela
+  if (!row.email_verified) { db.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(row.id); grantBadge(row.id, 'verified'); }
+  loginByAccount.reset(email);
+  const block = require('../sanctions').blockOf(row.id);
+  const out = await setPassword(req, row, password, 'reset');
+  if (block) return res.status(403).json({ error: require('../auth').blockText(block), code: 'ACCOUNT_BLOCKED', sanction: block, passwordChanged: true });
+  res.json(out);
+});
+
+// Trocar a senha nas configurações (pede a atual)
+router.put('/me/password', requireAuth, async (req, res) => {
+  const { current, password } = req.body || {};
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+  if (!bcrypt.compareSync(String(current || ''), row.password_hash)) return res.status(400).json({ error: 'A senha atual está errada', field: 'current' });
+  if (String(current) === String(password)) return res.status(400).json({ error: 'A senha nova precisa ser diferente da atual', field: 'password' });
+  const weak = passwordProblem(password, row);
+  if (weak) return res.status(400).json({ error: weak, field: 'password' });
+  res.json(await setPassword(req, row, password, 'settings'));
+});
+
 router.put('/me/profile', requireAuth, (req, res) => {
   const { display_name, bio, avatar_color, spotify_track, connections, pronouns, status_text, theme_primary, theme_secondary } = req.body || {};
   const isHex = (v) => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v);

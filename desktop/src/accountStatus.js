@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 // Situação da própria conta: avisos pendentes, silenciada até quando, se é da equipe
 // e se foi suspensa/banida (aí o app inteiro troca pela tela de bloqueio).
@@ -12,7 +12,9 @@ export function muteText(mute) {
   return `Sua conta está silenciada até ${fmtDateTime(mute.expires_at)} e não pode enviar mensagens. Motivo: ${mute.reason}`;
 }
 
-export function useAccountStatusState(api, socket, token) {
+export function useAccountStatusState(api, socket, token, onSessionRevoked) {
+  const revokedRef = useRef(onSessionRevoked);
+  revokedRef.current = onSessionRevoked;
   const [mute, setMute] = useState(null);
   const [warnings, setWarnings] = useState([]);
   const [staff, setStaff] = useState(null);
@@ -32,6 +34,8 @@ export function useAccountStatusState(api, socket, token) {
     const id = api.interceptors.response.use((r) => r, (err) => {
       const d = err?.response?.data;
       if (err?.response?.status === 403 && d?.code === 'ACCOUNT_BLOCKED') setBlock(d.sanction || { type: 'suspend', reason: d.error });
+      // Senha trocada (em outro aparelho ou pelo "Esqueci minha senha"): este login não vale mais
+      if (err?.response?.status === 401 && d?.code === 'SESSION_REVOKED') revokedRef.current?.(d.error);
       return Promise.reject(err);
     });
     return () => api.interceptors.response.eject(id);
@@ -50,7 +54,7 @@ export function useAccountStatusState(api, socket, token) {
     const onRestr = ({ mute: m }) => setMute(m || null);
     const onWarn = (w) => setWarnings((prev) => (prev.some((x) => x.id === w.id) ? prev : [...prev, w]));
     // conexão recusada por bloqueio: pergunta à API, que devolve o motivo (o interceptor acima pega)
-    const onConnErr = (e) => { if (e?.message === 'account_blocked') api.get('/auth/me').catch(() => {}); };
+    const onConnErr = (e) => { if (e?.message === 'account_blocked' || e?.message === 'session_revoked') api.get('/auth/me').catch(() => {}); };
     socket.on('account:blocked', onBlocked);
     socket.on('account:restrictions', onRestr);
     socket.on('account:warning', onWarn);

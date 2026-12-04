@@ -36,6 +36,7 @@ const ensureUserColumns = () => {
     ['verification_code', 'TEXT'],
     ['verification_expires', 'INTEGER'],
     ['verification_sent_at', 'INTEGER'],
+    ['sessions_valid_after', 'INTEGER'], // segundos: tokens emitidos antes disso não valem (trocou a senha = sai de tudo)
     // --- Assinatura (BattleCord Pro, comprada via Stripe) ---
     ['pro_until', 'INTEGER'], // timestamp em que a assinatura expira; null = não é Pro
     ['last_seen_at', 'INTEGER'], // quando a última conexão caiu — "Visto há 1h" na lista de membros

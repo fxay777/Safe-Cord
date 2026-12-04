@@ -45,6 +45,7 @@ function attachRealtime(io) {
     try {
       const token = socket.handshake.auth?.token;
       const payload = verifyToken(token);
+      if (require('./auth').sessionRevoked(payload)) return next(new Error('session_revoked'));
       if (require('./sanctions').blockOf(payload.id)) return next(new Error('account_blocked'));
       socket.user = payload;
       next();

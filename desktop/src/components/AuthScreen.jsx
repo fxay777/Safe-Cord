@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SanctionCard } from './staff/AccountScreens';
+import { passwordIssue, StrengthBar } from './auth/passwordRules';
 import { createApiClient, API_URL, SERVER_CHOSEN_BY_USER, forgetServer } from '../api';
 import { ArrowLeftIcon, MailIcon, ArrowRightIcon, UserIcon, LockIcon, EyeIcon, EyeOffIcon, AlertIcon } from './Icons';
 import logo from '../assets/logo.png';
@@ -18,16 +19,21 @@ export default function AuthScreen({ onAuth, onCancel }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [blocked, setBlocked] = useState(null); // conta suspensa/banida tentando entrar
+  // Aviso deixado pelo app antes de voltar pro login (ex.: a senha foi trocada em outro aparelho)
+  const [notice] = useState(() => { try { return sessionStorage.getItem('battlecord_auth_notice'); } catch { return null; } });
+  React.useEffect(() => { try { sessionStorage.removeItem('battlecord_auth_notice'); } catch { /* */ } }, []); // mostra uma vez só
   const [loading, setLoading] = useState(false);
 
   const isLogin = mode === 'login';
 
   function validate() {
     if (!username.trim()) return isLogin ? 'Digite seu usuário ou email.' : 'Escolha um nome de usuário.';
-    if (password.length < 6) return 'A senha precisa ter pelo menos 6 caracteres.';
+    if (isLogin && !password) return 'Digite sua senha.';
     if (!isLogin) {
       if (!email.trim()) return 'Digite seu email.';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Digite um email válido.';
+      const weak = passwordIssue(password, { username, email });
+      if (weak) return weak;
     }
     return '';
   }
@@ -63,6 +69,19 @@ export default function AuthScreen({ onAuth, onCancel }) {
     setError('');
   }
 
+  if (mode === 'forgot') {
+    return (
+      <div style={styles.page}>
+        <SpaceBackground />
+        <div style={styles.container}>
+          <div style={styles.card}>
+            <ForgotPassword initialEmail={username.includes('@') ? username.trim() : ''} onBack={() => { setMode('login'); setError(''); }} onAuth={onAuth} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={styles.page}>
       <SpaceBackground />
@@ -94,6 +113,8 @@ export default function AuthScreen({ onAuth, onCancel }) {
                 : 'Leva menos de um minuto. Bora!'}
           </p>
 
+          {notice && <div style={styles.notice} data-auth-notice>{notice}</div>}
+
           <form onSubmit={submit} style={styles.form} noValidate>
             <Field label="Usuário">
               <InputShell icon={<UserIcon size={17} />}>
@@ -123,7 +144,7 @@ export default function AuthScreen({ onAuth, onCancel }) {
               </Field>
             )}
 
-            <Field label="Senha" hint={!isLogin ? 'Pelo menos 6 caracteres.' : null}>
+            <Field label="Senha" hint={!isLogin ? 'Pelo menos 8 caracteres. Misture letras, números e símbolos.' : null}>
               <InputShell icon={<LockIcon size={17} />}>
                 <input
                   style={styles.input}
@@ -143,6 +164,12 @@ export default function AuthScreen({ onAuth, onCancel }) {
                   {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
                 </button>
               </InputShell>
+              {!isLogin && <StrengthBar password={password} />}
+              {isLogin && (
+                <button type="button" style={styles.forgotLink} onClick={() => { setMode('forgot'); setError(''); setBlocked(null); }} data-forgot-link>
+                  Esqueci minha senha
+                </button>
+              )}
             </Field>
 
             {blocked && <SanctionCard sanction={blocked} />}
@@ -193,6 +220,115 @@ export default function AuthScreen({ onAuth, onCancel }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// "Esqueci minha senha": e-mail → código de 6 números + senha nova → já entra na conta
+function ForgotPassword({ initialEmail, onBack, onAuth }) {
+  const [step, setStep] = useState('email'); // 'email' | 'code'
+  const [email, setEmail] = useState(initialEmail);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [blocked, setBlocked] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+
+  React.useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  async function requestCode(e) {
+    e?.preventDefault();
+    setError('');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError('Digite o e-mail da sua conta.'); return; }
+    setLoading(true);
+    try {
+      const { data } = await createApiClient().post('/auth/forgot-password', { email: email.trim() });
+      setInfo(`Se existir uma conta com ${email.trim()}, chegou um código de 6 números. Olhe também a caixa de spam.`);
+      if (data.devCode) setCode(data.devCode); // sem servidor de e-mail (só em desenvolvimento)
+      setStep('code');
+      setCooldown(60);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Não foi possível conectar ao servidor.');
+    } finally { setLoading(false); }
+  }
+
+  async function reset(e) {
+    e.preventDefault();
+    setError('');
+    if (code.replace(/\D/g, '').length !== 6) { setError('Digite os 6 números do código.'); return; }
+    const weak = passwordIssue(password, { email });
+    if (weak) { setError(weak); return; }
+    setLoading(true);
+    try {
+      const { data } = await createApiClient().post('/auth/reset-password', { email: email.trim(), code, password });
+      onAuth(data.token, data.user);
+    } catch (err) {
+      const d = err.response?.data || {};
+      if (d.code === 'ACCOUNT_BLOCKED') setBlocked(d.sanction);
+      else setError(d.error || 'Não foi possível conectar ao servidor.');
+      if (d.code_state === 'locked' || d.code_state === 'expired') setCode('');
+    } finally { setLoading(false); }
+  }
+
+  return (
+    <div data-forgot-step={step}>
+      <button type="button" style={styles.backLink} onClick={step === 'code' ? () => { setStep('email'); setError(''); } : onBack}>
+        <ArrowLeftIcon size={12} /> {step === 'code' ? 'Trocar e-mail' : 'Voltar para o login'}
+      </button>
+      <h1 style={styles.title}>{step === 'email' ? 'Recuperar acesso' : 'Crie uma senha nova'}</h1>
+      <p style={styles.subtitle}>
+        {step === 'email' ? 'Digite o e-mail da sua conta. Vamos mandar um código para você criar uma senha nova.' : info}
+      </p>
+
+      {step === 'email' ? (
+        <form onSubmit={requestCode} style={styles.form} noValidate>
+          <Field label="E-mail">
+            <InputShell icon={<MailIcon size={16} />}>
+              <input style={styles.input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="seuemail@gmail.com" autoComplete="email" autoFocus data-forgot-email />
+            </InputShell>
+          </Field>
+          {error && <div style={styles.error} role="alert"><AlertIcon size={15} style={{ flexShrink: 0 }} /><span>{error}</span></div>}
+          <button className="sc-auth-submit" style={{ ...styles.submit, ...(loading ? styles.submitLoading : {}) }} disabled={loading} type="submit">
+            {loading ? <><span style={styles.spinner} /> Enviando…</> : <>Enviar código <ArrowRightIcon size={17} /></>}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={reset} style={styles.form} noValidate>
+          <Field label="Código">
+            <InputShell icon={<LockIcon size={17} />}>
+              <input
+                style={{ ...styles.input, letterSpacing: 6, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000" inputMode="numeric" autoComplete="one-time-code" autoFocus data-forgot-code
+              />
+            </InputShell>
+            <button type="button" style={{ ...styles.forgotLink, opacity: cooldown ? 0.55 : 1 }} disabled={cooldown > 0 || loading} onClick={requestCode}>
+              {cooldown ? `Reenviar código em ${cooldown}s` : 'Reenviar código'}
+            </button>
+          </Field>
+          <Field label="Senha nova" hint="Pelo menos 8 caracteres. Todos os aparelhos conectados na conta vão sair.">
+            <InputShell icon={<LockIcon size={17} />}>
+              <input style={styles.input} type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }} placeholder="Crie uma senha nova" autoComplete="new-password" data-forgot-password />
+              <button type="button" onClick={() => setShow((v) => !v)} style={styles.eyeBtn} aria-label={show ? 'Ocultar senha' : 'Mostrar senha'}>
+                {show ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+              </button>
+            </InputShell>
+            <StrengthBar password={password} />
+          </Field>
+          {blocked && <SanctionCard sanction={blocked} />}
+          {error && <div style={styles.error} role="alert"><AlertIcon size={15} style={{ flexShrink: 0 }} /><span>{error}</span></div>}
+          <button className="sc-auth-submit" style={{ ...styles.submit, ...(loading ? styles.submitLoading : {}) }} disabled={loading} type="submit" data-forgot-submit>
+            {loading ? <><span style={styles.spinner} /> Salvando…</> : <>Salvar senha e entrar <ArrowRightIcon size={17} /></>}
+          </button>
+        </form>
+      )}
     </div>
   );
 }
@@ -251,6 +387,8 @@ export function SpaceBackground() {
 }
 
 const styles = {
+  forgotLink: { alignSelf: 'flex-end', border: 'none', background: 'none', padding: 0, color: '#5AA2FF', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
+  notice: { marginTop: 18, fontSize: 13, lineHeight: 1.5, color: '#D5DEEC', background: 'rgba(30,123,255,0.12)', border: '1px solid rgba(90,162,255,0.35)', borderRadius: 12, padding: '10px 13px' },
   page: {
     minHeight: '100%',
     height: '100%',

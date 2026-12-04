@@ -77,7 +77,10 @@ export default function App() {
 
   const api = useMemo(() => createApiClient(token), [token]);
   const socket = useMemo(() => (token ? createSocket(token) : null), [token]);
-  const account = useAccountStatusState(api, socket, token);
+  const account = useAccountStatusState(api, socket, token, (message) => {
+    try { sessionStorage.setItem('battlecord_auth_notice', message || 'Sua sessão terminou. Entre de novo.'); } catch { /* */ }
+    logoutCurrent();
+  });
   const voice = useVoiceChannel(socket);
   const settingsHook = useSettings();
   const { settings, setAudio } = settingsHook;
@@ -1226,6 +1229,9 @@ export default function App() {
         onLogoutAccount={handleLogoutAccount}
         onOpenProfile={openProfileEdit}
         user={user}
+        api={api}
+        onPasswordChanged={(newToken, updated) => addOrSwitchAccount(newToken, updated)}
+        onUserUpdated={(updated, devCode) => { updateActiveUser(updated); setPendingVerification(devCode ? { devCode } : null); setSkippedVerification(false); }}
       />
 
       <ProfileEditModal

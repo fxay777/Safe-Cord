@@ -94,7 +94,8 @@ Tudo é opcional pra rodar localmente — o `.env.example` explica cada item.
 |---|---|
 | `JWT_SECRET` | Assina os logins. **Troque antes de colocar no ar.** |
 | `DATA_ENCRYPTION_KEY` | Criptografa documentos e dados bancários de vendedores |
-| `SMTP_*`, `MAIL_FROM` | E-mail de verificação (sem isso o código aparece no console) |
+| `SMTP_*`, `MAIL_FROM` | E-mails de código e senha — passo a passo em [EMAIL.md](EMAIL.md); teste com `npm run test-email -- seu@email.com` |
+| `NODE_ENV`, `TRUST_PROXY` | `production` ao lançar; `TRUST_PROXY=1` atrás de Cloudflare/nginx |
 | `MERCADOPAGO_*`, `MARKET_FEE_PERCENT` | Pagamentos do mercado e taxa do BattleCord — passo a passo em [MERCADO-PAGO.md](MERCADO-PAGO.md); confira com `npm run check-mercadopago` |
 | `ADMIN_EMAILS` | Seu e-mail: vira o primeiro Dono do Painel BattleCord |
 | `APP_URL` | Endereço público (retorno do Mercado Pago) |
@@ -134,6 +135,7 @@ Ninguém pune a própria conta nem alguém de cargo igual ou acima.
 ## Antes de lançar
 
 - `JWT_SECRET` e `DATA_ENCRYPTION_KEY` fortes e guardados em lugar seguro
-- SMTP configurado, HTTPS no domínio, Mercado Pago em produção ([MERCADO-PAGO.md](MERCADO-PAGO.md))
+- E-mail com domínio próprio, SPF/DKIM/DMARC passando e `NODE_ENV=production` ([EMAIL.md](EMAIL.md))
+- HTTPS no domínio, Mercado Pago em produção ([MERCADO-PAGO.md](MERCADO-PAGO.md))
 - Revisar os Termos, a Privacidade e as Diretrizes com um advogado
 - Backup diário do `battlecord.db` e da pasta `server/uploads`

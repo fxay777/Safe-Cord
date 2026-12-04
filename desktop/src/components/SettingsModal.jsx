@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ACCENT_PRESETS } from '../useSettings';
-import { UserIcon, MicIcon, PaletteIcon, CheckIcon, SparklesIcon, EditIcon, CameraIcon, MusicIcon, LinkIcon } from './Icons';
+import { LockIcon, UserIcon, MicIcon, PaletteIcon, CheckIcon, SparklesIcon, EditIcon, CameraIcon, MusicIcon, LinkIcon } from './Icons';
 import { resolveAssetUrl } from '../api';
+import SecurityTab from './SecurityTab';
 
 export default function SettingsModal({
   open,
@@ -22,6 +23,9 @@ export default function SettingsModal({
   onLogoutAccount,
   onOpenProfile,
   user,
+  api,
+  onPasswordChanged,
+  onUserUpdated,
 }) {  const [tab, setTab] = useState(initialTab);
   const [devices, setDevices] = useState({ inputs: [], outputs: [] });
   const [permissionState, setPermissionState] = useState('unknown'); // 'unknown' | 'granted' | 'denied'
@@ -149,6 +153,9 @@ export default function SettingsModal({
           <button type="button" style={tab === 'conta' ? styles.tabActive : styles.tab} onClick={() => setTab('conta')}>
             <UserIcon size={15} /> Contas
           </button>
+          <button type="button" style={tab === 'seguranca' ? styles.tabActive : styles.tab} onClick={() => setTab('seguranca')} data-settings-tab="seguranca">
+            <LockIcon size={15} /> Segurança
+          </button>
           <button type="button" style={tab === 'voz' ? styles.tabActive : styles.tab} onClick={() => setTab('voz')}>
             <MicIcon size={15} /> Voz e Vídeo
           </button>
@@ -173,6 +180,9 @@ export default function SettingsModal({
               onAddAccount={() => { onAddAccount?.(); handleClose(); }}
               onLogoutAccount={onLogoutAccount}
             />
+          )}
+          {tab === 'seguranca' && api && (
+            <SecurityTab api={api} user={user} onPasswordChanged={onPasswordChanged} onUserUpdated={(u, devCode) => { onUserUpdated?.(u, devCode); handleClose(); }} />
           )}
           {tab === 'voz' && (
             <VoiceTab
