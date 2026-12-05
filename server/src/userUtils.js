@@ -3,7 +3,7 @@ const { effectiveStatus } = require('./statusUtils');
 
 // Colunas que podem ir pro cliente (nunca password_hash nem verification_code).
 const PUBLIC_USER_COLUMNS = `id, username, tag, avatar_color, display_name, avatar_url, banner_url, bio,
-  status, status_mode, spotify_track, connections, email, email_verified, pro_until, last_seen_at, pronouns, status_text, theme_primary, theme_secondary, created_at`;
+  status, status_mode, spotify_track, connections, email, email_verified, pro_until, plan, last_seen_at, pronouns, status_text, theme_primary, theme_secondary, created_at`;
 
 const listBadgesStmt = db.prepare(
   `SELECT b.id, b.name, b.description, b.icon, b.color
@@ -22,14 +22,18 @@ function parseUserRow(row, { includeBadges = true } = {}) {
   let spotify_track = null;
   try { spotify_track = row.spotify_track ? JSON.parse(row.spotify_track) : null; } catch { spotify_track = null; }
 
-  const isPro = Boolean(row.pro_until && row.pro_until > Date.now());
+  const { planInfo } = require('./plans');
+  const plan = planInfo(row);
 
   return {
     ...row,
     connections,
     spotify_track,
     email_verified: Boolean(row.email_verified),
-    is_pro: isPro,
+    is_pro: Boolean(plan.plan), // qualquer assinatura ativa
+    plan: plan.plan, // 'basic' | 'premium' | null
+    plan_until: plan.plan_until,
+    perks: plan.perks,
     badges: includeBadges ? listBadgesStmt.all(row.id) : [],
   };
 }
@@ -47,7 +51,7 @@ function getPublicUser(userId) {
 function getProfileForOthers(userId) {
   const user = getPublicUser(userId);
   if (!user) return null;
-  const { email, email_verified, ...rest } = user;
+  const { email, email_verified, plan_until, pro_until, ...rest } = user;
   // Quem está invisível aparece offline para os outros — nunca revelar o modo escolhido
   const shown = effectiveStatus(user.status_mode, user.status === 'online');
   return { ...rest, status_mode: shown, status: shown };

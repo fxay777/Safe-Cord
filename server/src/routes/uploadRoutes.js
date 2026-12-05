@@ -1,7 +1,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireAuth } = require('../auth');
-const { upload, saveAvatar, saveBanner, saveServerIcon, saveServerBanner, removeIfLocalUpload, uploadAttachment, saveMessageAttachment } = require('../uploads');
+const { saveProfileImage, upload, saveAvatar, saveBanner, saveServerIcon, saveServerBanner, removeIfLocalUpload, uploadAttachment, saveMessageAttachment } = require('../uploads');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -22,45 +22,58 @@ function handleUpload(field) {
   };
 }
 
-router.post('/avatar', handleUpload('avatar'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Nenhuma imagem enviada' });
-  try {
-    const before = getUserRow(req.user.id);
-    const url = await saveAvatar(req.file.buffer, req.user.id);
-    db.prepare('UPDATE users SET avatar_url = ? WHERE id = ?').run(url, req.user.id);
-    removeIfLocalUpload(before?.avatar_url);
+// Foto e banner do perfil seguem a assinatura (src/plans.js):
+//   sem assinatura → só foto parada · Básica → + banner · Premium → foto e banner animados
+const Plans = require('../plans');
+const { getProfileForOthers, relatedUserIds } = require('../userUtils');
+
+function broadcastProfile(req) {
+  const io = req.app.get('io');
+  if (!io) return;
+  const rooms = [...relatedUserIds(req.user.id)].map((id) => `user:${id}`);
+  if (rooms.length) io.to(rooms).emit('user:updated', { user: getProfileForOthers(req.user.id) });
+}
+
+function profileUpload(kind) {
+  return async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Nenhuma imagem enviada' });
+    const row = db.prepare('SELECT plan, pro_until, avatar_src, avatar_still, banner_src, banner_still FROM users WHERE id = ?').get(req.user.id);
+    const planId = Plans.planOf(row);
+    const perks = Plans.perksOf(planId);
+    if (kind === 'banner' && !perks.banner) {
+      return res.status(403).json({ error: 'Banner no perfil é das assinaturas Básica e Premium', code: 'PLAN_REQUIRED', needs: 'basic' });
+    }
+    try {
+      const saved = await saveProfileImage(req.file.buffer, req.user.id, kind);
+      db.prepare(`UPDATE users SET ${kind}_src = ?, ${kind}_still = ? WHERE id = ?`).run(saved.src, saved.still, req.user.id);
+      removeIfLocalUpload(row[`${kind}_src`]);
+      removeIfLocalUpload(row[`${kind}_still`]);
+      Plans.applyPerks(req.user.id);
+      broadcastProfile(req);
+      const notice = saved.animated && !perks.animated
+        ? `${kind === 'banner' ? 'Banner animado' : 'Foto animada'} é do Premium — por enquanto ${kind === 'banner' ? 'ele aparece parado' : 'ela aparece parada'}. Assine o Premium e o GIF passa a se mexer.`
+        : null;
+      res.json({ user: getUserRow(req.user.id), animated: saved.animated, shownAnimated: saved.animated && perks.animated, notice });
+    } catch (e) {
+      res.status(500).json({ error: 'Não foi possível processar a imagem' });
+    }
+  };
+}
+
+router.post('/avatar', handleUpload('avatar'), profileUpload('avatar'));
+router.post('/banner', handleUpload('banner'), profileUpload('banner'));
+
+function profileDelete(kind) {
+  return (req, res) => {
+    const row = db.prepare(`SELECT ${kind}_src s, ${kind}_still t, ${kind}_url u FROM users WHERE id = ?`).get(req.user.id);
+    db.prepare(`UPDATE users SET ${kind}_src = NULL, ${kind}_still = NULL, ${kind}_url = NULL WHERE id = ?`).run(req.user.id);
+    [row?.s, row?.t, row?.u].forEach(removeIfLocalUpload);
+    broadcastProfile(req);
     res.json({ user: getUserRow(req.user.id) });
-  } catch (e) {
-    res.status(500).json({ error: 'Não foi possível processar a imagem' });
-  }
-});
-
-router.post('/banner', handleUpload('banner'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Nenhuma imagem enviada' });
-  try {
-    const before = getUserRow(req.user.id);
-    const url = await saveBanner(req.file.buffer, req.user.id);
-    db.prepare('UPDATE users SET banner_url = ? WHERE id = ?').run(url, req.user.id);
-    removeIfLocalUpload(before?.banner_url);
-    res.json({ user: getUserRow(req.user.id) });
-  } catch (e) {
-    res.status(500).json({ error: 'Não foi possível processar a imagem' });
-  }
-});
-
-router.delete('/avatar', (req, res) => {
-  const before = getUserRow(req.user.id);
-  db.prepare('UPDATE users SET avatar_url = NULL WHERE id = ?').run(req.user.id);
-  removeIfLocalUpload(before?.avatar_url);
-  res.json({ user: getUserRow(req.user.id) });
-});
-
-router.delete('/banner', (req, res) => {
-  const before = getUserRow(req.user.id);
-  db.prepare('UPDATE users SET banner_url = NULL WHERE id = ?').run(req.user.id);
-  removeIfLocalUpload(before?.banner_url);
-  res.json({ user: getUserRow(req.user.id) });
-});
+  };
+}
+router.delete('/avatar', profileDelete('avatar'));
+router.delete('/banner', profileDelete('banner'));
 
 // --- Ícone e banner do SERVIDOR (separados do avatar/banner pessoal do usuário) ---
 // Só o dono do servidor pode trocar.

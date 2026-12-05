@@ -36,6 +36,12 @@ const ensureUserColumns = () => {
     ['verification_code', 'TEXT'],
     ['verification_expires', 'INTEGER'],
     ['verification_sent_at', 'INTEGER'],
+    ['plan', 'TEXT'], // 'basic' | 'premium' — vale enquanto pro_until > agora (null em conta antiga com Pro = premium)
+    ['perks_plan', 'TEXT'], // plano cujas vantagens estão aplicadas agora (o job compara com o plano atual)
+    ['avatar_src', 'TEXT'], // foto como foi enviada (pode ser animada)
+    ['avatar_still', 'TEXT'], // versão parada da foto (quem não é Premium vê esta)
+    ['banner_src', 'TEXT'],
+    ['banner_still', 'TEXT'],
     ['sessions_valid_after', 'INTEGER'], // segundos: tokens emitidos antes disso não valem (trocou a senha = sai de tudo)
     // --- Assinatura (BattleCord Pro, comprada via Stripe) ---
     ['pro_until', 'INTEGER'], // timestamp em que a assinatura expira; null = não é Pro
@@ -642,7 +648,8 @@ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_tag ON users(usern
 const DEFAULT_BADGES = [
   { id: 'verified', name: 'Email verificado', description: 'Confirmou o endereço de email.', icon: 'verified', color: '#34D399', price_cents: null, purchasable: 0, position: 0 },
   { id: 'founder', name: 'Fundador', description: 'Esteve aqui desde o começo do BattleCord.', icon: 'crown', color: '#F0B429', price_cents: null, purchasable: 0, position: 1 },
-  { id: 'pro', name: 'BattleCord Pro', description: 'Assinante do BattleCord Pro.', icon: 'diamond', color: '#3A9BFF', price_cents: null, purchasable: 0, position: 2 },
+  { id: 'pro', name: 'BattleCord Premium', description: 'Assinante do BattleCord Premium.', icon: 'diamond', color: '#3A9BFF', price_cents: null, purchasable: 0, position: 2 },
+  { id: 'basic', name: 'BattleCord Básica', description: 'Assinante do BattleCord Básica.', icon: 'diamond', color: '#9DB3D1', price_cents: null, purchasable: 0, position: 2 },
   { id: 'early', name: 'Pioneiro', description: 'Entrou nos primeiros dias.', icon: 'rocket', color: '#38BDF8', price_cents: null, purchasable: 0, position: 3 },
   { id: 'supporter', name: 'Apoiador', description: 'Apoiou o projeto com uma compra.', icon: 'heart', color: '#FB7185', price_cents: 990, purchasable: 1, position: 4 },
   { id: 'star', name: 'Estrela', description: 'Insígnia dourada de destaque.', icon: 'star', color: '#F0B429', price_cents: 1490, purchasable: 1, position: 5 },

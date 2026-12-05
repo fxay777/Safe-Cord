@@ -86,9 +86,9 @@ export default function ShopModal({ api, user, onClose, onUserUpdated }) {
     }
   }
 
-  const isPro = Boolean(user?.is_pro);
-  const proUntil = user?.pro_until ? new Date(user.pro_until).toLocaleDateString('pt-BR') : null;
-  const pro = products.find((p) => p.kind === 'subscription');
+  const currentPlan = user?.plan || null; // 'basic' | 'premium' | null
+  const planUntil = user?.plan_until ? new Date(user.plan_until).toLocaleDateString('pt-BR') : null;
+  const plans = ['basic', 'premium'].map((id) => products.find((p) => p.kind === 'subscription' && p.plan === id)).filter(Boolean);
   const badgeProducts = products.filter((p) => p.kind === 'badge');
   const ownedCount = badges.filter((b) => b.owned).length;
   const displayName = user?.display_name || user?.username || 'você';
@@ -135,37 +135,64 @@ export default function ShopModal({ api, user, onClose, onUserUpdated }) {
 
           {!loading && tab === 'loja' && (
             <>
-              {/* HERO — BattleCord Pro */}
-              {pro && (
-                <div style={styles.hero}>
-                  <div style={styles.heroGlowA} />
-                  <div style={styles.heroGlowB} />
-                  <div style={styles.heroFloat1}><DiamondIcon size={30} /></div>
-                  <div style={styles.heroFloat2}><SparklesIcon size={22} /></div>
-
-                  <div style={styles.heroContent}>
-                    <div style={styles.heroKicker}>{isPro ? `Ativo até ${proUntil}` : 'Assinatura'}</div>
-                    <div style={styles.heroTitle}>BattleCord <span style={styles.heroTitleAccent}>Pro</span></div>
-                    <div style={styles.heroDesc}>{pro.description}</div>
-
-                    <div style={styles.perks}>
-                      <Perk icon={<DiamondIcon size={15} />} text="Insígnia de diamante ao lado do nome" />
-                      <Perk icon={<HeartIcon size={15} />} text="Apoio direto a quem mantém o app" />
-                      <Perk icon={<CheckIcon size={15} />} text="30 dias, sem cobrança automática" />
-                    </div>
-
-                    <div style={styles.heroFooter}>
-                      <button style={styles.heroBtn} onClick={() => buy(pro)} disabled={busyProduct === pro.id}>
-                        {busyProduct === pro.id ? 'Abrindo…' : isPro ? 'Estender mais 30 dias' : 'Assinar Pro'}
-                        <ArrowRightIcon size={15} />
-                      </button>
-                      <div style={styles.heroPrice}>
-                        <span style={styles.heroPriceValue}>{formatPrice(pro.amount_cents)}</span>
-                        <span style={styles.heroPriceUnit}>/ 30 dias</span>
+              {/* ASSINATURAS — Básica e Premium */}
+              {plans.length > 0 && (
+                <>
+                  <div style={styles.sectionHead}>
+                    <div>
+                      <div style={styles.sectionTitle}>Assinaturas</div>
+                      <div style={styles.sectionSub}>
+                        {currentPlan
+                          ? `Você tem a ${currentPlan === 'premium' ? 'Premium' : 'Básica'} até ${planUntil}.`
+                          : 'Sem assinatura você pode usar foto de perfil, mas sem banner e sem GIF.'}
                       </div>
                     </div>
                   </div>
-                </div>
+                  <div style={styles.planGrid}>
+                    {plans.map((p) => {
+                      const premium = p.plan === 'premium';
+                      const mine = currentPlan === p.plan;
+                      const label = mine ? 'Renovar mais 30 dias'
+                        : currentPlan && premium ? 'Mudar para Premium'
+                          : currentPlan && !premium ? 'Mudar para Básica'
+                            : `Assinar ${premium ? 'Premium' : 'Básica'}`;
+                      return (
+                        <div key={p.id} style={{ ...styles.planCard, ...(premium ? styles.planCardPremium : {}) }} data-plan={p.plan}>
+                          <div style={{ position: 'relative' }}>
+                            <div style={styles.planTop}>
+                              <span style={{ ...styles.planIcon, color: p.color, background: `${p.color}24` }}><DiamondIcon size={18} /></span>
+                              <span style={styles.planName}>{premium ? 'Premium' : 'Básica'}</span>
+                              {mine && <span style={styles.planCurrent}><CheckIcon size={11} /> Sua até {planUntil}</span>}
+                              {!mine && premium && <span style={styles.planTag}>Foto e banner em GIF</span>}
+                            </div>
+                            <div style={styles.planPrice}>
+                              <span style={styles.planPriceValue}>{formatPrice(p.amount_cents)}</span>
+                              <span style={styles.planPriceUnit}>/ 30 dias</span>
+                            </div>
+                            <div style={styles.planFeatures}>
+                              {(p.features || []).map((f) => (
+                                <div key={f} style={styles.planPerk}><span style={{ color: p.color, display: 'flex' }}><CheckIcon size={14} /></span>{f}</div>
+                              ))}
+                            </div>
+                            <button
+                              type="button"
+                              style={premium ? styles.planBtnPremium : styles.planBtn}
+                              onClick={() => buy(p)}
+                              disabled={busyProduct === p.id}
+                              data-buy-plan={p.plan}
+                            >
+                              {busyProduct === p.id ? 'Abrindo…' : label}
+                            </button>
+                            {currentPlan && !mine && (
+                              <div style={styles.planNote}>Os dias que sobraram da sua assinatura atual viram dias do novo plano, pelo valor.</div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div style={styles.planFoot}>Pagamento único, sem cobrança automática. Se a assinatura vencer, banner e GIF ficam guardados e voltam quando você renovar.</div>
+                </>
               )}
 
               {/* INSÍGNIAS */}
@@ -244,8 +271,8 @@ export default function ShopModal({ api, user, onClose, onUserUpdated }) {
                     <div style={styles.collectTag}>
                       {b.owned
                         ? <span style={{ color: 'var(--success)' }}>Desbloqueada</span>
-                        : b.id === 'pro'
-                          ? <span style={{ color: 'var(--accent)' }}>Vem com o Pro</span>
+                        : b.id === 'pro' || b.id === 'basic'
+                          ? <span style={{ color: 'var(--accent)' }}>Vem com a {b.id === 'pro' ? 'Premium' : 'Básica'}</span>
                           : b.purchasable
                             ? <span>{formatPrice(b.price_cents)} na loja</span>
                             : <span>Conquista</span>}
@@ -271,6 +298,23 @@ function Perk({ icon, text }) {
 }
 
 const styles = {
+  planGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 10 },
+  planCard: { position: 'relative', overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-elevated)', borderRadius: 18, padding: 18 },
+  planCardPremium: { borderColor: 'color-mix(in srgb, var(--accent) 55%, transparent)', background: 'linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--bg-elevated)), var(--bg-elevated) 70%)' },
+  planTop: { display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' },
+  planIcon: { width: 32, height: 32, borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
+  planName: { fontSize: 17, fontWeight: 750, color: 'var(--text-hi)', letterSpacing: -0.2 },
+  planTag: { marginLeft: 'auto', fontSize: 11.5, fontWeight: 650, color: 'var(--accent)', background: 'var(--accent-soft)', borderRadius: 999, padding: '3px 9px' },
+  planCurrent: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 650, color: 'var(--success)', background: 'color-mix(in srgb, var(--success) 14%, transparent)', borderRadius: 999, padding: '3px 9px' },
+  planPrice: { display: 'flex', alignItems: 'baseline', gap: 6, margin: '14px 0 12px' },
+  planFeatures: { display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 16, minHeight: 112 },
+  planPriceValue: { fontSize: 24, fontWeight: 800, color: 'var(--text-hi)', letterSpacing: -0.5 },
+  planPriceUnit: { fontSize: 12.5, color: 'var(--text-low)', fontWeight: 600 },
+  planPerk: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-mid)' },
+  planBtnPremium: { width: '100%', border: 'none', background: 'var(--accent)', color: 'var(--accent-contrast, #fff)', fontWeight: 700, fontSize: 14, padding: '12px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', boxShadow: '0 10px 24px color-mix(in srgb, var(--accent) 35%, transparent)' },
+  planBtn: { width: '100%', border: '1px solid var(--border)', background: 'var(--bg-surface)', color: 'var(--text-hi)', fontWeight: 650, fontSize: 14, padding: '11px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit' },
+  planNote: { fontSize: 11.5, color: 'var(--text-low)', marginTop: 8, lineHeight: 1.45 },
+  planFoot: { fontSize: 12, color: 'var(--text-low)', lineHeight: 1.5, marginBottom: 22 },
   overlay: {
     position: 'fixed', inset: 0, background: 'var(--scrim)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 130, padding: 20,

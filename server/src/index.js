@@ -107,6 +107,7 @@ app.set('notifyUser', notifyUser);
 app.set('io', io);
 require('./routes/eventRoutes').startEventScheduler(io);
 require('./mpConnect').startRenewalJob();
+require('./plans').startPerksJob(io); // assinatura venceu → foto/banner voltam ao que o plano permite
 
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {

@@ -72,7 +72,7 @@ const addr = { name: 'Ana', cep: '01310100', street: 'Av. Paulista', number: '10
   const sh = await req('POST', '/shop/checkout', { productId: 'pro_monthly' }, buyer);
   ok(sh.s === 200 && /mercadopago/.test(sh.d.checkoutUrl), 'Pro também cobra pelo Mercado Pago');
   const sp = (await prefs()).at(-1);
-  ok(sp.items[0].unit_price === 19.9 && sp.external_reference === sh.d.purchaseId, 'preferência do Pro: R$19,90');
+  ok(sp.items[0].unit_price === 24.9 && sp.external_reference === sh.d.purchaseId, 'preferência do Premium: R$24,90');
   await pay(sh.d.purchaseId, 'approved');
   const conf = await req('POST', `/shop/purchases/${sh.d.purchaseId}/confirm`, null, buyer);
   ok(conf.d.status === 'paid' && conf.d.user.is_pro && conf.d.user.badges.some((b) => b.id === 'pro'), 'Pro liberado com insígnia de diamante');

@@ -12,19 +12,19 @@ const payments = require('../payments');
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
 const stripeEnabled = () => Boolean(payments.provider());
 
-// Catálogo. Assinatura (pro) dá a insígnia de diamante e marca pro_until; as demais dão a insígnia.
-const PRO_DAYS = 30;
-const PRODUCTS = {
-  pro_monthly: {
-    id: 'pro_monthly',
-    kind: 'subscription',
-    name: 'BattleCord Pro — 1 mês',
-    description: 'Insígnia de diamante ao lado do seu nome por 30 dias e apoio direto ao projeto. Pagamento único, sem renovação automática.',
-    amount_cents: 1990,
-    icon: 'diamond',
-    color: '#3A9BFF',
-  },
-};
+// Catálogo. As assinaturas vêm de ../plans (Básica e Premium); as demais dão a insígnia.
+const Plans = require('../plans');
+const PLAN_PRODUCTS = Object.values(Plans.PLANS).map((p) => ({
+  id: p.product,
+  kind: 'subscription',
+  plan: p.id,
+  name: `BattleCord ${p.name} — 1 mês`,
+  description: `${p.features.join(' · ')}. Pagamento único de 30 dias, sem renovação automática.`,
+  features: p.features,
+  amount_cents: p.amount_cents,
+  icon: 'diamond',
+  color: p.color,
+}));
 
 // As insígnias compráveis do banco viram produtos automaticamente.
 function allProducts() {
@@ -41,7 +41,7 @@ function allProducts() {
       icon: b.icon,
       color: b.color,
     }));
-  return [PRODUCTS.pro_monthly, ...badgeProducts];
+  return [...PLAN_PRODUCTS, ...badgeProducts];
 }
 
 function findProduct(productId) {
@@ -56,11 +56,7 @@ function fulfillPurchase(purchase) {
   if (!product) return;
 
   if (product.kind === 'subscription') {
-    const row = db.prepare('SELECT pro_until FROM users WHERE id = ?').get(purchase.user_id);
-    const base = row?.pro_until && row.pro_until > Date.now() ? row.pro_until : Date.now();
-    const until = base + PRO_DAYS * 24 * 60 * 60 * 1000;
-    db.prepare('UPDATE users SET pro_until = ? WHERE id = ?').run(until, purchase.user_id);
-    grantBadge(purchase.user_id, 'pro');
+    Plans.addPlanTime(purchase.user_id, product.plan);
   } else if (product.kind === 'badge') {
     grantBadge(purchase.user_id, product.badge_id);
   }
@@ -141,7 +137,8 @@ router.get('/products', (req, res) => {
     ...p,
     owned: p.kind === 'badge' ? owned.has(p.badge_id) : false,
   }));
-  res.json({ products, stripeEnabled: stripeEnabled(), paymentsEnabled: stripeEnabled(), provider: payments.providerLabel() });
+  const me = db.prepare('SELECT plan, pro_until FROM users WHERE id = ?').get(req.user.id);
+  res.json({ products, subscription: Plans.planInfo(me), stripeEnabled: stripeEnabled(), paymentsEnabled: stripeEnabled(), provider: payments.providerLabel() });
 });
 
 router.get('/purchases', (req, res) => {

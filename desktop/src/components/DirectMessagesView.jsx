@@ -208,7 +208,7 @@ export default function DirectMessagesView({
           {onOpenShop && (
             <button type="button" style={styles.navItem} onClick={onOpenShop}>
               <span style={styles.navIcon}><ShopIcon size={16} /></span>
-              Insígnias e Pro
+              Assinaturas e insígnias
             </button>
           )}
 

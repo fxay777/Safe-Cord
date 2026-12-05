@@ -88,7 +88,7 @@ export async function uploadProfileImage(api, kind, file) {
   const { data } = await api.post(`/uploads/${field}`, form, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  return data.user;
+  return data; // { user, animated, shownAnimated, notice }
 }
 
 export async function removeProfileImage(api, kind) {

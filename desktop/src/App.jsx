@@ -77,6 +77,16 @@ export default function App() {
 
   const api = useMemo(() => createApiClient(token), [token]);
   const socket = useMemo(() => (token ? createSocket(token) : null), [token]);
+  // Ao abrir (e quando o servidor avisa), busca a conta atualizada: plano, insígnias e foto/banner
+  // podem ter mudado em outro aparelho ou a assinatura pode ter vencido.
+  useEffect(() => {
+    if (!token) return undefined;
+    const refreshMe = () => api.get('/auth/me').then(({ data }) => { const u = data.user || data; if (u?.id) updateActiveUser(u); }).catch(() => {});
+    refreshMe();
+    socket?.on('account:refresh', refreshMe);
+    return () => socket?.off('account:refresh', refreshMe);
+  }, [token, api, socket, updateActiveUser]);
+
   const account = useAccountStatusState(api, socket, token, (message) => {
     try { sessionStorage.setItem('battlecord_auth_notice', message || 'Sua sessão terminou. Entre de novo.'); } catch { /* */ }
     logoutCurrent();
@@ -338,9 +348,9 @@ export default function App() {
 
   // Upload de foto/banner: envia o arquivo, recebe o usuário já atualizado (com a URL otimizada)
   async function handleUploadProfileImage(kind, file) {
-    const updatedUser = await uploadProfileImage(api, kind, file);
-    updateActiveUser(updatedUser);
-    return updatedUser;
+    const data = await uploadProfileImage(api, kind, file);
+    updateActiveUser(data.user);
+    return data; // notice: GIF enviado por quem não é Premium aparece parado
   }
 
   async function handleRemoveProfileImage(kind) {
@@ -1242,6 +1252,7 @@ export default function App() {
         onSaveProfile={saveProfile}
         onUploadProfileImage={handleUploadProfileImage}
         onRemoveProfileImage={handleRemoveProfileImage}
+        onOpenShop={() => { setProfileEditOpen(false); setShopOpen(true); }}
         themeAccent={settingsHook.activeTheme.accent}
       />
 

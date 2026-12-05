@@ -58,12 +58,14 @@ function draftFrom(user, fallbackColor) {
 }
 
 export default function ProfileEditModal({
-  open, user, api, onClose, onSaveProfile, onUploadProfileImage, onRemoveProfileImage, themeAccent = '#3A9BFF',
+  open, user, api, onClose, onSaveProfile, onUploadProfileImage, onRemoveProfileImage, onOpenShop, themeAccent = '#3A9BFF',
 }) {
   const [tab, setTab] = useState('perfil');
   const [draft, setDraft] = useState(() => draftFrom(user, themeAccent));
   const [localPreview, setLocalPreview] = useState({ avatar: null, banner: null });
   const [uploading, setUploading] = useState({ avatar: false, banner: false });
+  const [imageNotice, setImageNotice] = useState('');
+  const perks = user?.perks || { banner: false, animated: false }; // o que a assinatura libera
   const [imageError, setImageError] = useState('');
   const [musicQuery, setMusicQuery] = useState('');
   const [musicResults, setMusicResults] = useState([]);
@@ -142,11 +144,17 @@ export default function ProfileEditModal({
       return;
     }
     setImageError('');
+    setImageNotice('');
+    if (kind === 'banner' && !perks.banner) {
+      setImageError('Banner no perfil é das assinaturas Básica e Premium.');
+      return;
+    }
     const localUrl = URL.createObjectURL(file);
     setLocalPreview((prev) => ({ ...prev, [kind]: localUrl }));
     setUploading((prev) => ({ ...prev, [kind]: true }));
     try {
-      await onUploadProfileImage(kind, file);
+      const res = await onUploadProfileImage(kind, file);
+      if (res?.notice) setImageNotice(res.notice);
     } catch (err) {
       setImageError(err?.response?.data?.error || 'Falha ao enviar a imagem');
     } finally {
@@ -252,7 +260,9 @@ export default function ProfileEditModal({
                       </div>
                       <div style={styles.imageTileMeta}>
                         <div style={styles.imageTileTitle}>Foto de perfil</div>
-                        <div style={styles.imageTileHint}>Quadrada, até 8MB. GIF funciona.</div>
+                        <div style={styles.imageTileHint} data-avatar-hint>
+                          {perks.animated ? 'Quadrada, até 8MB. GIF animado liberado.' : 'Quadrada, até 8MB. GIF animado é do Premium.'}
+                        </div>
                         <div style={styles.imageTileActions}>
                           <label style={styles.pillBtnPrimary}>
                             <CameraIcon size={13} /> {uploading.avatar ? 'Enviando…' : 'Trocar'}
@@ -269,12 +279,18 @@ export default function ProfileEditModal({
                       <div style={{ ...styles.bannerTilePreview, ...bannerStyle, opacity: uploading.banner ? 0.5 : 1 }} />
                       <div style={styles.imageTileMeta}>
                         <div style={styles.imageTileTitle}>Banner</div>
-                        <div style={styles.imageTileHint}>Sem banner, usamos um degradê da sua cor.</div>
+                        <div style={styles.imageTileHint} data-banner-hint>
+                          {!perks.banner ? 'Banner é das assinaturas Básica e Premium.' : perks.animated ? 'GIF animado liberado.' : 'Imagem parada. GIF animado é do Premium.'}
+                        </div>
                         <div style={styles.imageTileActions}>
-                          <label style={styles.pillBtnPrimary}>
-                            <CameraIcon size={13} /> {uploading.banner ? 'Enviando…' : 'Trocar'}
-                            <input type="file" accept="image/*" style={styles.hiddenInput} onChange={(e) => handleImageSelect('banner', e)} disabled={uploading.banner} />
-                          </label>
+                          {perks.banner ? (
+                            <label style={styles.pillBtnPrimary}>
+                              <CameraIcon size={13} /> {uploading.banner ? 'Enviando…' : 'Trocar'}
+                              <input type="file" accept="image/*" style={styles.hiddenInput} onChange={(e) => handleImageSelect('banner', e)} disabled={uploading.banner} />
+                            </label>
+                          ) : (
+                            <button type="button" style={styles.pillBtnPrimary} onClick={onOpenShop} data-banner-locked>Ver assinaturas</button>
+                          )}
                           {bannerUrl && !uploading.banner && (
                             <button type="button" style={styles.pillBtnGhost} onClick={() => handleRemoveImage('banner')}>Remover</button>
                           )}
@@ -283,6 +299,12 @@ export default function ProfileEditModal({
                     </div>
                   </div>
                   {imageError && <div style={styles.errorBox}>{imageError}</div>}
+                  {imageNotice && !imageError && (
+                    <div style={styles.noticeBox} data-image-notice>
+                      <span style={{ flex: 1 }}>{imageNotice}</span>
+                      {onOpenShop && <button type="button" style={styles.pillBtnGhost} onClick={onOpenShop}>Ver Premium</button>}
+                    </div>
+                  )}
                 </Section>
 
                 <div style={styles.twoCol}>
@@ -590,6 +612,7 @@ function Section({ title, hint, counter, children }) {
 }
 
 const styles = {
+  noticeBox: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, fontSize: 12.5, lineHeight: 1.5, color: 'var(--text-mid)', background: 'var(--accent-soft)', border: '1px solid color-mix(in srgb, var(--accent) 35%, transparent)', borderRadius: 12, padding: '9px 12px' },
   overlay: {
     position: 'fixed', inset: 0, background: 'var(--scrim)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 90, padding: 20,

@@ -13,7 +13,7 @@ for (const dir of [UPLOAD_ROOT, AVATAR_DIR, BANNER_DIR]) {
 }
 
 const ALLOWED_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
-const MAX_UPLOAD_BYTES = 6 * 1024 * 1024; // 6MB de entrada; a saída sai bem menor (webp otimizado)
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8MB de entrada; a saída sai bem menor (webp otimizado)
 
 // Mantém o arquivo só em memória — nunca gravamos o original no disco, só o já otimizado.
 const upload = multer({
@@ -55,6 +55,56 @@ async function saveBanner(buffer, userId) {
   const filename = `${userId}-${uuidv4()}.webp`;
   fs.writeFileSync(path.join(BANNER_DIR, filename), optimized);
   return `/uploads/banners/${filename}`;
+}
+
+/**
+ * Recorta um GIF/WEBP animado no formato "cover" quadro a quadro.
+ * (O sharp trata a animação como uma tira vertical e erra recortes na altura — por isso montamos na mão.)
+ */
+const MAX_FRAMES = 240;
+async function animatedCover(buffer, { width, height }) {
+  const WebP = require('node-webpmux');
+  const { data, info } = await sharp(buffer, { animated: true, limitInputPixels: 268402689 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const meta = await sharp(buffer, { animated: true }).metadata();
+  const pageH = meta.pageHeight || info.height;
+  const count = Math.min(Math.floor(info.height / pageH), MAX_FRAMES);
+  const frameBytes = info.width * pageH * 4;
+  const frames = [];
+  for (let i = 0; i < count; i++) {
+    const raw = data.subarray(i * frameBytes, (i + 1) * frameBytes);
+    const webp = await sharp(raw, { raw: { width: info.width, height: pageH, channels: 4 } })
+      .resize(width, height, { fit: 'cover', position: 'centre' })
+      .webp({ quality: 78, effort: 3 })
+      .toBuffer();
+    const delay = Math.max(20, (meta.delay && meta.delay[i]) || 100);
+    frames.push(await WebP.Image.generateFrame({ buffer: webp, delay }));
+  }
+  return WebP.Image.save(null, { width, height, frames, loops: meta.loop || 0 });
+}
+
+/**
+ * Foto/banner de perfil: sempre gera a versão parada; se o arquivo for animado (GIF/WEBP animado),
+ * gera também a animada. Quem decide qual aparece é o plano (src/plans.js).
+ */
+async function saveProfileImage(buffer, userId, kind) {
+  const spec = kind === 'banner' ? BANNER_SPEC : AVATAR_SPEC;
+  const dir = kind === 'banner' ? BANNER_DIR : AVATAR_DIR;
+  const base = `/uploads/${kind === 'banner' ? 'banners' : 'avatars'}/`;
+  let pages = 1;
+  try { pages = (await sharp(buffer, { animated: true }).metadata()).pages || 1; } catch { /* arquivo estranho: trata como parado */ }
+
+  const still = await processImage(buffer, spec);
+  const stillName = `${userId}-${uuidv4()}.webp`;
+  fs.writeFileSync(path.join(dir, stillName), still);
+
+  let src = null;
+  if (pages > 1) {
+    const anim = await animatedCover(buffer, spec);
+    const animName = `${userId}-${uuidv4()}-anim.webp`;
+    fs.writeFileSync(path.join(dir, animName), anim);
+    src = base + animName;
+  }
+  return { still: base + stillName, src, animated: pages > 1 };
 }
 
 const SERVER_ICON_DIR = path.join(UPLOAD_ROOT, 'server-icons');
@@ -231,6 +281,7 @@ function digitalFilePath(storedName) {
 }
 
 module.exports = {
+  saveProfileImage,
   uploadDigital, saveProductImage, saveStoreImage, digitalFilePath, MAX_DIGITAL_BYTES,
   upload, saveAvatar, saveBanner, saveServerIcon, saveServerBanner, removeIfLocalUpload, UPLOAD_ROOT,
   uploadAttachment, saveMessageAttachment, saveRoleIcon,
