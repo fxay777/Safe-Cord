@@ -127,6 +127,21 @@ Punições: **aviso** (aparece ao abrir o app), **silenciar** (não manda mensag
 Toda punição pode ser retirada, e tudo fica no **Registro** — inclusive quem abriu os dados de quem.
 Ninguém pune a própria conta nem alguém de cargo igual ou acima.
 
+## Assinaturas e grupos prontos
+
+| Plano | Preço (30 dias) | Libera |
+|---|---|---|
+| Sem assinatura | — | Foto de perfil parada |
+| Básica | R$ 12,90 | Banner + foto (imagem parada) |
+| Premium | R$ 24,90 | Foto e banner animados (GIF) |
+
+Preços e vantagens ficam em `server/src/plans.js`. Quando vence, banner e GIF ficam guardados e voltam ao renovar.
+
+**Grupos prontos** (Início → Grupos prontos): 5 modelos (Comunidade, Clã/Gamer, Loja/Vendas, Estudos,
+Criador de conteúdo) com categorias, canais, cargos com permissões, regras, boas-vindas e tickets.
+O cliente escolhe nome, cor, seções e cargos, paga e o grupo é criado na hora. Modelos e preços ficam em
+`server/src/serverTemplates.js`. Pra testar sem Mercado Pago: `SHOP_DEV_PAYMENTS=1` no `.env` (nunca em produção).
+
 ## Testes
 
 `server/tests/` tem os testes da API (rodam contra o servidor ligado). Os testes de tela

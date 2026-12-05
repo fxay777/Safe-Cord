@@ -687,7 +687,11 @@ export default function App() {
     socket.on('ticket:panel-updated', onPanelUpdated);
     socket.on('message:rejected', onMessageRejected);
     socket.on('ticket:opened', onTicketOpened);
+    // grupo pronto pago (aviso do Mercado Pago): aparece na lista na hora
+    const onServerAdded = ({ server }) => setServers((prev) => (prev.some((x) => x.id === server.id) ? prev : [...prev, server]));
+    socket.on('server:added', onServerAdded);
     return () => {
+      socket.off('server:added', onServerAdded);
       socket.off('channel:upsert', onChannelUpsert);
       socket.off('channel:removed', onChannelRemoved);
       socket.off('message:removed', onMessageRemoved);
@@ -846,6 +850,14 @@ export default function App() {
     setView('server');
   }
 
+  // Grupo pronto comprado: entra na lista (se o aviso ao vivo ainda não trouxe) e abre
+  async function openServerById(serverId) {
+    await loadServers();
+    setActiveServerId(serverId);
+    setView('server');
+  }
+  const [homePanelRequest, setHomePanelRequest] = useState(null);
+
   async function joinServer(inviteCode) {
     const { data } = await api.post('/servers/join', { inviteCode });
     await loadServers();
@@ -914,6 +926,7 @@ export default function App() {
         }}
         onCreate={createServer}
         onJoin={joinServer}
+        onBrowseTemplates={() => { setView('friends'); setHomePanelRequest({ panel: 'templates', n: Date.now() }); }}
         currentUserId={user.id}
         onLeaveServer={leaveServer}
         onDeleteServer={deleteServer}
@@ -927,6 +940,8 @@ export default function App() {
         <ErrorBoundary label="Amigos e Conversas">
         <DirectMessagesView
           staff={account.staff}
+          onOpenServer={openServerById}
+          panelRequest={homePanelRequest}
           onOpenUserProfile={(userId, rect, preview) => setProfileTarget({ userId, rect, preview, serverId: null })}
           api={api}
           socket={socket}

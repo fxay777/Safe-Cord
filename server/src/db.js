@@ -396,6 +396,10 @@ ensureMessageColumns();
 for (const table of ['purchases', 'orders']) {
   const cols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
   if (!cols.has('payment_provider')) db.exec(`ALTER TABLE ${table} ADD COLUMN payment_provider TEXT`);
+  if (table === 'purchases') {
+    if (!cols.has('payload')) db.exec('ALTER TABLE purchases ADD COLUMN payload TEXT');       // o que o cliente escolheu (ex.: grupo pronto)
+    if (!cols.has('result_ref')) db.exec('ALTER TABLE purchases ADD COLUMN result_ref TEXT'); // o que foi criado (ex.: id do grupo)
+  }
 }
 ensureConversationColumns();
 

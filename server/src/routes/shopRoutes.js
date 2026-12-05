@@ -5,6 +5,7 @@ const { requireAuth } = require('../auth');
 const { getPublicUser, grantBadge } = require('../userUtils');
 
 const router = express.Router();
+let onTemplateBuilt = null; // avisa o app aberto que o grupo novo existe (definido no index.js)
 
 // --- Pagamentos ---
 // Quem cobra é o módulo ../payments (Mercado Pago; Stripe como alternativa).
@@ -51,6 +52,23 @@ function findProduct(productId) {
 /** Aplica o que foi comprado (chamado pelo webhook ou pela confirmação manual). */
 function fulfillPurchase(purchase) {
   if (purchase.status === 'paid') return; // já processado
+
+  // Grupo pronto da loja de modelos: monta o grupo com o que o cliente escolheu
+  if (String(purchase.product_id).startsWith('template_')) {
+    const Templates = require('../serverTemplates');
+    let serverId = null;
+    try {
+      serverId = Templates.build(purchase.product_id.slice('template_'.length), purchase.user_id, JSON.parse(purchase.payload || '{}'));
+    } catch (e) {
+      console.error('[modelos] falhou ao montar o grupo da compra', purchase.id, e.message);
+      db.prepare("UPDATE purchases SET status = 'paid', paid_at = ?, result_ref = ? WHERE id = ?").run(Date.now(), 'erro', purchase.id);
+      return;
+    }
+    db.prepare("UPDATE purchases SET status = 'paid', paid_at = ?, result_ref = ? WHERE id = ?").run(Date.now(), serverId, purchase.id);
+    grantBadge(purchase.user_id, 'supporter');
+    onTemplateBuilt?.(purchase.user_id, serverId);
+    return;
+  }
 
   const product = findProduct(purchase.product_id);
   if (!product) return;
@@ -196,7 +214,7 @@ router.post('/purchases/:purchaseId/confirm', async (req, res) => {
   if (!purchase) return res.status(404).json({ error: 'Compra não encontrada' });
 
   if (purchase.status === 'paid') {
-    return res.json({ status: 'paid', user: getPublicUser(req.user.id) });
+    return res.json({ status: 'paid', user: getPublicUser(req.user.id), serverId: purchase.result_ref || null });
   }
 
   if (stripeEnabled()) {
@@ -208,7 +226,8 @@ router.post('/purchases/:purchaseId/confirm', async (req, res) => {
       });
       if (status === 'paid') {
         fulfillPurchase(purchase);
-        return res.json({ status: 'paid', user: getPublicUser(req.user.id) });
+        const fresh = db.prepare('SELECT result_ref FROM purchases WHERE id = ?').get(purchase.id);
+        return res.json({ status: 'paid', user: getPublicUser(req.user.id), serverId: fresh?.result_ref || null });
       }
     } catch (err) {
       return res.status(502).json({ error: `Não foi possível checar o pagamento: ${err.message}` });
@@ -221,6 +240,8 @@ router.post('/purchases/:purchaseId/confirm', async (req, res) => {
 // Página simples que o Stripe abre depois do pagamento — o app desktop só precisa
 // que exista algo pra onde voltar.
 module.exports = router;
+module.exports.setOnTemplateBuilt = (fn) => { onTemplateBuilt = fn; };
+module.exports.fulfillPurchase = (p) => fulfillPurchase(p);
 module.exports.fulfillPurchaseById = (id) => {
   const purchase = db.prepare('SELECT * FROM purchases WHERE id = ?').get(id);
   if (purchase) fulfillPurchase(purchase);

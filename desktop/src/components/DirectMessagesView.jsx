@@ -7,13 +7,16 @@ import VoiceBar from './VoiceBar';
 import CreateGroupModal from './CreateGroupModal';
 import { statusMeta } from './UserProfilePopup';
 import { EmptyDMArt } from './EmptyStateArt';
-import { ShopIcon, UsersIcon, StoreIcon, GavelIcon } from './Icons';
+import { ShopIcon, UsersIcon, StoreIcon, GavelIcon, SparklesIcon } from './Icons';
 import StaffPanel from './staff/StaffPanel';
+import TemplateStore from './templates/TemplateStore';
 import MarketView from './market/MarketView';
 import friendsIcon from '../assets/friends-icon.png';
 
 export default function DirectMessagesView({
   staff = null, // cargo na equipe do BattleCord (mostra o Painel)
+  onOpenServer, // grupo pronto criado → abre ele
+  panelRequest = null, // { panel, n }: alguém de fora pediu pra abrir um painel (ex.: "Ver grupos prontos")
   dmCalls = {},
   currentVoiceRoom = null,
   onStartCall,
@@ -48,7 +51,8 @@ export default function DirectMessagesView({
 }) {
   const [conversations, setConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
-  const [homePanel, setHomePanel] = useState(initialPanel); // 'friends' | 'market' (quando nenhuma conversa está aberta)
+  const [homePanel, setHomePanel] = useState(initialPanel); // 'friends' | 'market' | 'templates' | 'staff' (quando nenhuma conversa está aberta)
+  useEffect(() => { if (panelRequest?.panel) { setActiveConversation(null); setHomePanel(panelRequest.panel); } }, [panelRequest]);
   const [messages, setMessages] = useState([]);
   const [typingUsers, setTypingUsers] = useState([]);
   const [unreadByConversation, setUnreadByConversation] = useState({});
@@ -193,6 +197,16 @@ export default function DirectMessagesView({
             Mercado
           </button>
 
+          <button
+            type="button"
+            data-open-templates
+            style={{ ...styles.navItem, ...(activeConversation === null && homePanel === 'templates' ? styles.navItemActive : {}) }}
+            onClick={() => { setActiveConversation(null); setHomePanel('templates'); }}
+          >
+            <span style={styles.navIcon}><SparklesIcon size={16} /></span>
+            Grupos prontos
+          </button>
+
           {staff && (
             <button
               type="button"
@@ -312,6 +326,8 @@ export default function DirectMessagesView({
             onRenameGroup={activeConversation.isGroup ? handleRenameGroup : null}
             onLeaveGroup={activeConversation.isGroup ? handleLeaveGroup : null}
           />
+        ) : homePanel === 'templates' ? (
+          <TemplateStore api={api} onOpenServer={onOpenServer} />
         ) : homePanel === 'staff' && staff ? (
           <StaffPanel api={api} staff={staff} userId={user.id} />
         ) : homePanel === 'market' ? (

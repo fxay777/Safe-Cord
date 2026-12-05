@@ -3,7 +3,7 @@ import { resolveAssetUrl } from '../api';
 import logoSquare from '../assets/logo-square.png';
 import { CompassIcon, PlusIcon } from './Icons';
 
-export default function ServerRail({ servers, activeId, onSelect, onCreate, onJoin, friendsActive, onOpenFriends, pendingFriendRequests = 0, currentUserId, onLeaveServer, onDeleteServer, unreadByServer = {} }) {
+export default function ServerRail({ servers, activeId, onSelect, onCreate, onJoin, onBrowseTemplates, friendsActive, onOpenFriends, pendingFriendRequests = 0, currentUserId, onLeaveServer, onDeleteServer, unreadByServer = {} }) {
   const [showModal, setShowModal] = useState(null); // 'create' | 'join' | null
   const [value, setValue] = useState('');
   const [contextMenuFor, setContextMenuFor] = useState(null);
@@ -189,6 +189,11 @@ export default function ServerRail({ servers, activeId, onSelect, onCreate, onJo
             <button style={styles.modalBtn} onClick={confirm}>
               {showModal === 'create' ? 'Criar' : 'Entrar'}
             </button>
+            {showModal === 'create' && onBrowseTemplates && (
+              <button type="button" style={styles.templatesLink} onClick={() => { setShowModal(null); onBrowseTemplates(); }} data-browse-templates>
+                Prefere um grupo já montado? Ver grupos prontos
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -351,6 +356,7 @@ const styles = {
     fontSize: 14,
     outline: 'none',
   },
+  templatesLink: { border: 'none', background: 'none', color: 'var(--accent)', fontSize: 13, fontWeight: 600, cursor: 'pointer', marginTop: 12, padding: 0, fontFamily: 'inherit', alignSelf: 'center' },
   modalBtn: {
     marginTop: 16,
     width: '100%',

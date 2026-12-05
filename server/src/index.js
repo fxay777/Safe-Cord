@@ -74,6 +74,7 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/users', userRoutes);
 const { staff: staffRoutes, account: accountRoutes } = require('./routes/staffRoutes');
 app.use('/api/staff', staffRoutes);
+app.use('/api/templates', require('./routes/templateRoutes'));
 app.use('/api/account', accountRoutes);
 
 // Site do BattleCord, downloads do app e versão web (/app)
@@ -107,7 +108,12 @@ app.set('notifyUser', notifyUser);
 app.set('io', io);
 require('./routes/eventRoutes').startEventScheduler(io);
 require('./mpConnect').startRenewalJob();
-require('./plans').startPerksJob(io); // assinatura venceu → foto/banner voltam ao que o plano permite
+require('./plans').startPerksJob(io);
+// Grupo pronto pago: aparece na hora no app de quem comprou
+require('./routes/shopRoutes').setOnTemplateBuilt((userId, serverId) => {
+  const server = require('./db').prepare('SELECT * FROM servers WHERE id = ?').get(serverId);
+  if (server) io.to(`user:${userId}`).emit('server:added', { server: { ...server, channels: require('./tickets').visibleChannels(serverId, userId) } });
+}); // assinatura venceu → foto/banner voltam ao que o plano permite
 
 const PORT = process.env.PORT || 4000;
 httpServer.listen(PORT, () => {
